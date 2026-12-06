@@ -1,0 +1,136 @@
+"""Live read-only Collector using pyATS topology + Unicon's ``eos`` plugin.
+
+Read-only controls, in depth:
+
+1. Only ``AuthorizedToolCall`` is accepted, and tools map to fixed ``show ... | json``
+   commands (``avi_core.collector.eos.EOS_COMMANDS``).
+2. Unicon is told to run **no** config-mode commands on connect
+   (``init_config_commands=[]``). By default Unicon may enter config mode to set
+   terminal options, which a read-only collector must not do.
+3. The lab account ``avi-ro`` has the EOS role ``network-operator``, so the
+   device itself refuses configuration even if (1) and (2) were bypassed.
+
+The testbed is built in memory from the inventory plus env credentials; no
+credentials file is written to disk.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
+
+from pydantic import SecretStr
+
+from avi_core.collector.eos import EOS_COMMANDS, decode_json, normalize
+from avi_core.contracts.observation import CollectedData, CollectionError, CollectionErrorKind
+from avi_core.inventory import Device, Inventory
+from avi_core.security.policy import AuthorizedToolCall
+
+TestbedLoader = Callable[[dict[str, Any]], Any]
+
+READ_ONLY_EXEC_COMMANDS = ["terminal length 0", "terminal width 32767"]
+
+
+def _default_loader(testbed: dict[str, Any]) -> Any:
+    from pyats.topology import loader  # imported lazily: the `lab` extra is optional
+
+    return loader.load(testbed)
+
+
+def _classify(exc: BaseException) -> CollectionErrorKind:
+    name = type(exc).__name__.lower()
+    if "timeout" in name:
+        return "timeout"
+    if "credential" in name or "auth" in name or "permission" in name:
+        return "auth"
+    if "connection" in name or "unreachable" in name or isinstance(exc, OSError):
+        return "unreachable"
+    return "unexpected"
+
+
+class PyatsCollector:
+    """Collect EOS state over SSH via Unicon."""
+
+    source = "pyats-unicon"
+
+    def __init__(
+        self,
+        inventory: Inventory,
+        username: str,
+        password: SecretStr,
+        timeout_s: int,
+        testbed_loader: TestbedLoader | None = None,
+    ) -> None:
+        self._inventory = inventory
+        self._username = username
+        self._password = password
+        self._timeout_s = timeout_s
+        self._load = testbed_loader or _default_loader
+
+    def collect(self, call: AuthorizedToolCall) -> CollectedData:
+        """Run the tool's fixed command on the device and normalize the JSON result."""
+        device_cfg = self._inventory.get(call.device)
+        if device_cfg is None:  # policy already checked; re-check at the device boundary
+            raise CollectionError("unexpected", call.device, call.tool.value, "device not in inventory")
+        command = EOS_COMMANDS[call.tool]
+        text = self._execute(device_cfg, command, call)
+        collected_at = datetime.now(UTC)
+        doc = decode_json(call.device, call.tool, text)
+        return CollectedData(
+            device=call.device,
+            tool=call.tool,
+            source=self.source,
+            collected_at=collected_at,
+            data=normalize(call.device, call.tool, doc),
+            raw=doc,
+        )
+
+    def _execute(self, device_cfg: Device, command: str, call: AuthorizedToolCall) -> str:
+        testbed = self._load(self._testbed(device_cfg))
+        device = testbed.devices[device_cfg.name]
+        try:
+            device.connect(
+                via="cli",
+                log_stdout=False,
+                learn_hostname=False,
+                connection_timeout=self._timeout_s,
+                init_exec_commands=READ_ONLY_EXEC_COMMANDS,
+                init_config_commands=[],
+            )
+            return str(device.execute(command, timeout=self._timeout_s))
+        except Exception as exc:  # noqa: BLE001 - every failure becomes typed evidence
+            raise CollectionError(
+                _classify(exc), call.device, call.tool.value, self._redact(f"{type(exc).__name__}: {exc}")
+            ) from None
+        finally:
+            if getattr(device, "connected", False):
+                device.disconnect()
+
+    def _testbed(self, device_cfg: Device) -> dict[str, Any]:
+        return {
+            "testbed": {"name": "avi-lab"},
+            "devices": {
+                device_cfg.name: {
+                    "os": "eos",
+                    "type": "router",
+                    "credentials": {
+                        "default": {
+                            "username": self._username,
+                            "password": self._password.get_secret_value(),
+                        }
+                    },
+                    "connections": {
+                        "cli": {
+                            "protocol": "ssh",
+                            "ip": str(device_cfg.host),
+                            "port": device_cfg.port,
+                        }
+                    },
+                }
+            },
+        }
+
+    def _redact(self, message: str) -> str:
+        secret = self._password.get_secret_value()
+        return message.replace(secret, "***") if secret else message

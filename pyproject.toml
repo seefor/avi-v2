@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "avi-v2"
+version = "0.1.0"
+description = "AVI-v2: a NAF-aligned reference implementation of governed agentic network operations"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Sif Baksh" }]
+dependencies = [
+    "pydantic>=2.7,<3",
+    "pydantic-settings>=2.3,<3",
+    "PyYAML>=6,<7",
+]
+
+[project.optional-dependencies]
+# Live lab collection (Episode 01+). Genie is intentionally not required:
+# it has no Arista EOS parsers, so AVI parses EOS JSON with its own contracts.
+lab = [
+    "pyats>=26.10,<27",
+    "unicon>=26.10,<27",
+]
+dev = [
+    "pytest>=8,<9",
+]
+
+[project.scripts]
+avi = "avi_core.presentation.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["avi_core*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+markers = [
+    "lab: requires the running Containerlab lab (set AVI_LAB=1)",
+    "model: requires a running Ollama model (set AVI_MODEL_EVAL=1)",
+]

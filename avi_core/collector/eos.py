@@ -1,0 +1,92 @@
+"""Arista EOS command map and JSON normalizers.
+
+Genie has no EOS parsers, so AVI asks EOS for native JSON (``| json``) and
+validates it here. The model never parses device output.
+
+The command map is fixed: a tool name selects a command, and no caller can
+supply command text.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from typing import Any
+
+from pydantic import ValidationError
+
+from avi_core.contracts.bgp import BgpNeighbor, BgpSummary
+from avi_core.contracts.facts import DeviceFacts
+from avi_core.contracts.observation import CollectionError
+from avi_core.contracts.tools import ToolName
+
+EOS_COMMANDS: dict[ToolName, str] = {
+    ToolName.BGP_SUMMARY: "show ip bgp summary | json",
+    ToolName.DEVICE_FACTS: "show version | json",
+}
+
+
+def parse_bgp_summary(device: str, doc: dict[str, Any]) -> BgpSummary:
+    """Normalize ``show ip bgp summary | json`` (default VRF)."""
+    vrfs = doc["vrfs"]
+    if not vrfs:
+        return BgpSummary(device=device, bgp_running=False)
+    vrf = vrfs["default"]
+    neighbors = tuple(
+        BgpNeighbor(
+            peer_address=address,
+            peer_asn=int(peer["asn"]),
+            state=peer["peerState"],
+            prefixes_received=peer.get("prefixReceived"),
+            prefixes_accepted=peer.get("prefixAccepted"),
+            description=peer.get("description"),
+        )
+        for address, peer in vrf["peers"].items()
+    )
+    return BgpSummary(
+        device=device,
+        vrf="default",
+        bgp_running=True,
+        router_id=vrf.get("routerId"),
+        local_asn=int(vrf["asn"]),
+        neighbors=neighbors,
+    )
+
+
+def parse_device_facts(device: str, doc: dict[str, Any]) -> DeviceFacts:
+    """Normalize ``show version | json``."""
+    return DeviceFacts(
+        device=device,
+        model=doc["modelName"],
+        software_version=doc["version"],
+        serial_number=doc.get("serialNumber") or None,
+        system_mac=doc.get("systemMacAddress"),
+        uptime_seconds=doc.get("uptime"),
+    )
+
+
+_PARSERS: dict[ToolName, Callable[[str, dict[str, Any]], BgpSummary | DeviceFacts]] = {
+    ToolName.BGP_SUMMARY: parse_bgp_summary,
+    ToolName.DEVICE_FACTS: parse_device_facts,
+}
+
+
+def decode_json(device: str, tool: ToolName, text: str) -> dict[str, Any]:
+    """Decode device output as a JSON object, or raise a parse ``CollectionError``."""
+    try:
+        doc = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise CollectionError("parse", device, tool.value, f"output is not JSON: {exc.msg}") from exc
+    if not isinstance(doc, dict):
+        raise CollectionError("parse", device, tool.value, "output is not a JSON object")
+    return doc
+
+
+def normalize(device: str, tool: ToolName, doc: dict[str, Any]) -> BgpSummary | DeviceFacts:
+    """Validate EOS JSON into a contract. Any shape problem fails closed."""
+    try:
+        return _PARSERS[tool](device, doc)
+    except (KeyError, TypeError, ValueError, ValidationError) as exc:
+        raise CollectionError(
+            "parse", device, tool.value, f"unexpected EOS output shape: {type(exc).__name__}: {exc}"
+        ) from exc

@@ -24,3 +24,16 @@ avi_*_change_plan.json
 .DS_Store
 .vscode/
 .idea/
+
+# AVI runtime state
+.avi/
+*.egg-info/
+build/
+
+# Containerlab runtime directory
+lab/containerlab/clab-*/
+.lab/
+!.env.example
+
+# Local harness tooling output (contains absolute local paths)
+_design/

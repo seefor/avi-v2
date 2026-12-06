@@ -1,0 +1,42 @@
+"""Typed runtime configuration.
+
+Values come from environment variables prefixed ``AVI_`` or from a local ``.env``
+file. Device credentials are held as ``SecretStr`` and are only ever handed to the
+Collector; nothing in this module passes them to a model.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="AVI_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    inventory_path: Path = Path("lab/inventory.yaml")
+    evidence_db: Path = Path(".avi/evidence.db")
+    fixtures_dir: Path = Path("fixtures/eos")
+
+    collector_backend: Literal["pyats", "fixture"] = "pyats"
+    collector_timeout_s: int = Field(default=15, ge=1, le=120)
+    device_username: str | None = None
+    device_password: SecretStr | None = None
+
+    ollama_url: str = "http://localhost:11434"
+    model: str = "llama3.2:3b"
+    model_timeout_s: float = Field(default=60.0, gt=0, le=600)
+
+    def resolve(self, path: Path) -> Path:
+        """Resolve a configured path against the project root, not the CWD."""
+        return path if path.is_absolute() else PROJECT_ROOT / path

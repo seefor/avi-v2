@@ -1,0 +1,46 @@
+{
+  "_provenance": "synthetic",
+  "_note": "Hand-written to match the documented EOS JSON shape and this lab's addressing. Replace with a live capture (_provenance: captured) after the lab gate.",
+  "_eos_version": "4.32.0F (assumed)",
+  "_collected_at": "2026-12-06T00:00:00+00:00",
+  "_command": "show ip bgp summary | json",
+  "output": {
+    "vrfs": {
+      "default": {
+        "vrf": "default",
+        "routerId": "10.255.1.1",
+        "asn": "65101",
+        "peers": {
+          "10.0.1.0": {
+            "description": "spine1",
+            "version": 4,
+            "msgReceived": 120,
+            "msgSent": 118,
+            "inMsgQueue": 0,
+            "outMsgQueue": 0,
+            "asn": "65000",
+            "prefixAccepted": 3,
+            "prefixReceived": 3,
+            "upDownTime": 1765000000.0,
+            "underMaintenance": false,
+            "peerState": "Established"
+          },
+          "10.0.2.0": {
+            "description": "spine2",
+            "version": 4,
+            "msgReceived": 120,
+            "msgSent": 118,
+            "inMsgQueue": 0,
+            "outMsgQueue": 0,
+            "asn": "65000",
+            "prefixAccepted": 3,
+            "prefixReceived": 3,
+            "upDownTime": 1765000000.0,
+            "underMaintenance": false,
+            "peerState": "Established"
+          }
+        }
+      }
+    }
+  }
+}
