@@ -18,6 +18,8 @@ CollectionErrorKind = Literal["timeout", "unreachable", "auth", "parse", "no_fix
 
 
 class CollectedData(BaseModel):
+    """A validated observation: what was collected, from where, when, plus the unmodified device JSON in ``raw``."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     device: str

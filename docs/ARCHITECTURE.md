@@ -51,7 +51,7 @@ The language model proposes. The application decides, executes, records, and ver
 |---|---|---|
 | Operator request text | Untrusted input | Passed to the model as data; never interpreted by code as an instruction |
 | Model output | **Untrusted** | Parsed into `ToolProposal` (strict schema, `extra="forbid"`), then authorized by policy |
-| `AuthorizedToolCall` | Trusted | Only constructible by `ReadOnlyPolicy.authorize()` |
+| `AuthorizedToolCall` | Trusted | Created only by `ReadOnlyPolicy.evaluate()`. Python can't make a constructor private, so `tests/unit/test_architecture.py` fails if production code anywhere else constructs one. |
 | Device output | Untrusted data | Parsed as JSON and validated by Pydantic; never given to the model as instructions |
 | Inventory | Trusted config | Committed for the lab; device credentials are **not** in it |
 | Credentials | Secret | Loaded from env into `SecretStr`; reach only the Collector |

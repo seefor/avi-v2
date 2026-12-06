@@ -38,15 +38,18 @@
 | T7 | The Collector enters config mode | TB4 | Unicon `init_config_commands=[]`; fixed command map of `show … \| json`; device account role `network-operator` (defense in depth) | `test_pyats_collector.py`; live lab test |
 | T8 | Device output crafted to inject instructions | TB4 | Ep01 never sends device output to the model. Output is parsed as JSON into typed fields only. | Design; revisit in Ep04 |
 | T9 | Hung or unreachable device stalls AVI | TB4 | Connection timeout; a typed `CollectionError` is recorded as evidence | `test_collector_fixture.py` |
-| T10 | Evidence silently altered after the fact | Evidence store | SQLite triggers reject `UPDATE`/`DELETE`; sha256 of each payload stored and re-checked | `test_evidence.py` |
+| T10 | Evidence silently altered after the fact | Evidence store | SQLite triggers reject `UPDATE`/`DELETE`; sha256 of each payload stored and re-checked on read. Detects corruption and casual edits; **not** a determined local attacker (accepted risk below). | `test_evidence.py`, `test_cli.py::test_tampered_evidence_exits_with_integrity_code` |
 | T11 | Credentials leak via the evidence store or logs | Evidence store | Payloads are built from typed contracts that have no credential fields; test asserts the secret isn't in the DB | `test_workflow.py::test_secret_never_persisted` |
 | T12 | Credentials committed to git | Repo | `.env` gitignored; `.env.example` has placeholders; lab passwords are lab-only and documented as such | `.gitignore`; review |
-| T13 | Ollama endpoint swapped for a hostile server | TB2 | Same as T4/T1: model output is untrusted regardless of source. The default URL is localhost. | Design |
+| T13 | Ollama endpoint swapped for a hostile server | TB2 | Same as T4/T1: model output is untrusted regardless of source. URL must be plain `http(s)` with no embedded credentials; replies capped at 1 MB; reply shape checked. | `test_review_regressions.py` |
+| T14 | Terminal escape sequences in model or device text | Presentation | Control characters stripped before rendering to a TTY; `--json` output is escaped by `json.dumps` | `test_cli.py::test_control_characters_from_untrusted_text_are_neutralised` |
+| T15 | Unanticipated exception leaves a run with no outcome | Orchestration | Workflow records an `unexpected_error` audit event, then re-raises | `test_review_regressions.py::test_unexpected_collector_error_leaves_terminal_audit_record` |
 
 ## Accepted risks (Episode 01)
 
 - **Lab credentials are weak and in the startup config** (`lab/containerlab/configs/*.cfg`). They exist only inside a local lab network. Never reuse them.
-- **The evidence DB is a local file.** An attacker with filesystem access can replace it. Append-only triggers stop accidents, not a determined local attacker.
+- **The evidence DB is a local file.** An attacker with filesystem access can drop the triggers, edit rows and recompute hashes, or delete rows. Append-only triggers and hashes stop accidents and detect corruption, not a determined local attacker. A keyed or chained hash is tracked.
+- **Unicon session logging is unverified.** Unicon may write session logs locally; whether the password prompt is masked must be checked at the live-lab gate.
 - **No operator authentication.** The CLI runs as the local user. Identity enters with MCP (Ep07) and approvals (Ep08).
 - **The model can still give a misleading *choice* of read-only tool.** The impact is a wrong but harmless read, and it's visible in the audit trail.
 

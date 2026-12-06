@@ -16,6 +16,8 @@ credentials file is written to disk.
 
 from __future__ import annotations
 
+import json
+import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -39,6 +41,11 @@ def _default_loader(testbed: dict[str, Any]) -> Any:
 
 
 def _classify(exc: BaseException) -> CollectionErrorKind:
+    """Map a connection exception to an error kind.
+
+    Unicon/pyATS exception classes vary between versions, so this deliberately
+    matches on class names instead of importing specific types.
+    """
     name = type(exc).__name__.lower()
     if "timeout" in name:
         return "timeout"
@@ -70,11 +77,11 @@ class PyatsCollector:
 
     def collect(self, call: AuthorizedToolCall) -> CollectedData:
         """Run the tool's fixed command on the device and normalize the JSON result."""
-        device_cfg = self._inventory.get(call.device)
-        if device_cfg is None:  # policy already checked; re-check at the device boundary
+        inventory_device = self._inventory.get(call.device)
+        if inventory_device is None:  # policy already checked; re-check at the device boundary
             raise CollectionError("unexpected", call.device, call.tool.value, "device not in inventory")
         command = EOS_COMMANDS[call.tool]
-        text = self._execute(device_cfg, command, call)
+        text = self._execute(inventory_device, command, call)
         collected_at = datetime.now(UTC)
         doc = decode_json(call.device, call.tool, text)
         return CollectedData(
@@ -86,32 +93,44 @@ class PyatsCollector:
             raw=doc,
         )
 
-    def _execute(self, device_cfg: Device, command: str, call: AuthorizedToolCall) -> str:
-        testbed = self._load(self._testbed(device_cfg))
-        device = testbed.devices[device_cfg.name]
+    def _execute(self, inventory_device: Device, command: str, call: AuthorizedToolCall) -> str:
+        pyats_device = None
         try:
-            device.connect(
+            # Loading is inside the try: the testbed dict holds the password, so any
+            # loader error must go through redaction like every other failure.
+            testbed = self._load(self._testbed(inventory_device))
+            pyats_device = testbed.devices[inventory_device.name]
+            pyats_device.connect(
                 via="cli",
                 log_stdout=False,
                 learn_hostname=False,
                 connection_timeout=self._timeout_s,
                 init_exec_commands=READ_ONLY_EXEC_COMMANDS,
-                init_config_commands=[],
+                init_config_commands=[],  # never enter config mode
             )
-            return str(device.execute(command, timeout=self._timeout_s))
+            return str(pyats_device.execute(command, timeout=self._timeout_s))
         except Exception as exc:  # noqa: BLE001 - every failure becomes typed evidence
             raise CollectionError(
                 _classify(exc), call.device, call.tool.value, self._redact(f"{type(exc).__name__}: {exc}")
             ) from None
         finally:
-            if getattr(device, "connected", False):
-                device.disconnect()
+            self._disconnect(pyats_device)
 
-    def _testbed(self, device_cfg: Device) -> dict[str, Any]:
+    @staticmethod
+    def _disconnect(pyats_device: Any) -> None:
+        """Close the session without letting a disconnect failure mask the real outcome."""
+        if pyats_device is None or not getattr(pyats_device, "connected", False):
+            return
+        try:
+            pyats_device.disconnect()
+        except Exception as exc:  # noqa: BLE001 - a failed disconnect mustn't replace the result
+            print(f"avi: warning: disconnect failed: {type(exc).__name__}", file=sys.stderr)
+
+    def _testbed(self, inventory_device: Device) -> dict[str, Any]:
         return {
             "testbed": {"name": "avi-lab"},
             "devices": {
-                device_cfg.name: {
+                inventory_device.name: {
                     "os": "eos",
                     "type": "router",
                     "credentials": {
@@ -123,8 +142,8 @@ class PyatsCollector:
                     "connections": {
                         "cli": {
                             "protocol": "ssh",
-                            "ip": str(device_cfg.host),
-                            "port": device_cfg.port,
+                            "ip": str(inventory_device.host),
+                            "port": inventory_device.port,
                         }
                     },
                 }
@@ -132,5 +151,10 @@ class PyatsCollector:
         }
 
     def _redact(self, message: str) -> str:
+        """Remove the password, including the escaped forms repr() and JSON produce."""
         secret = self._password.get_secret_value()
-        return message.replace(secret, "***") if secret else message
+        if not secret:
+            return message
+        for form in {secret, repr(secret)[1:-1], json.dumps(secret)[1:-1]}:
+            message = message.replace(form, "***")
+        return message

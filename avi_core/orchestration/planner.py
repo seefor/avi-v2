@@ -46,6 +46,8 @@ class PlanningError(Exception):
 
 @dataclass(frozen=True)
 class Plan:
+    """A schema-valid proposal plus the raw reply it came from (kept for the audit trail)."""
+
     proposal: ToolProposal
     reply: ModelReply
 

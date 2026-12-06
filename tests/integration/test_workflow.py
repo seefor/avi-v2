@@ -6,7 +6,6 @@ These are the Episode 01 demo scenarios, made deterministic.
 import sqlite3
 
 from avi_core.collector.fixture import FixtureCollector
-from avi_core.orchestration.models.base import ModelUnavailableError
 from avi_core.orchestration.workflow import ObserveWorkflow
 from tests.conftest import FIXTURES_DIR, make_workflow, proposal_json
 

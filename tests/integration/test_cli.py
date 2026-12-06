@@ -38,3 +38,34 @@ def test_pyats_backend_without_credentials_is_a_config_error(monkeypatch, capsys
     monkeypatch.delenv("AVI_DEVICE_PASSWORD", raising=False)
     assert cli.main(["observe", "--device", "leaf1", "--tool", "bgp_summary"]) == 1
     assert "AVI_DEVICE_USERNAME" in capsys.readouterr().err
+
+
+def test_bad_inventory_is_a_clean_config_error(tmp_path, monkeypatch, capsys):
+    bad = tmp_path / "inv.yaml"
+    bad.write_text("- nope\n")
+    monkeypatch.setenv("AVI_INVENTORY_PATH", str(bad))
+    assert cli.main(["observe", "--device", "leaf1", "--tool", "bgp_summary"]) == cli.EXIT_CONFIG_ERROR
+    assert "can't load inventory" in capsys.readouterr().err
+
+
+def test_tampered_evidence_exits_with_integrity_code(tmp_path, monkeypatch, capsys):
+    import sqlite3
+
+    assert cli.main(["--json", "observe", "--device", "leaf1", "--tool", "bgp_summary"]) == 0
+    run_id = json.loads(capsys.readouterr().out)["run_id"]
+    db = sqlite3.connect(tmp_path / "evidence.db")
+    db.execute("DROP TRIGGER observations_no_update")
+    db.execute("UPDATE observations SET payload_json = '{}'")
+    db.commit()
+    db.close()
+    assert cli.main(["show-run", run_id]) == cli.EXIT_INTEGRITY_ERROR
+    assert "INTEGRITY" in capsys.readouterr().err
+
+
+def test_control_characters_from_untrusted_text_are_neutralised():
+    from avi_core.contracts.tools import ToolProposal
+    from avi_core.orchestration.workflow import RunResult
+
+    proposal = ToolProposal(action="decline", reason="\x1b[2Jcleared screen")
+    out = cli.render(RunResult("run-x", "declined", "\x1b]0;pwned\x07", proposal=proposal))
+    assert "\x1b" not in out and "\x07" not in out

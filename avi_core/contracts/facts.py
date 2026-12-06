@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class DeviceFacts(BaseModel):
+    """Hardware and software facts for one device. ``model`` is the hardware model, not an AI model."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     device: str

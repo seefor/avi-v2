@@ -16,6 +16,8 @@ ASN = Annotated[int, Field(ge=1, le=4_294_967_295)]
 
 
 class BgpNeighbor(BaseModel):
+    """One BGP peer as the device reported it."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     peer_address: IPvAnyAddress
@@ -27,6 +29,8 @@ class BgpNeighbor(BaseModel):
 
 
 class BgpSummary(BaseModel):
+    """BGP state of one device (default VRF). ``bgp_running=False`` means BGP isn't configured."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     device: str
@@ -39,9 +43,11 @@ class BgpSummary(BaseModel):
     @computed_field
     @property
     def total_peers(self) -> int:
+        """Number of configured peers."""
         return len(self.neighbors)
 
     @computed_field
     @property
     def established_peers(self) -> int:
+        """Number of peers in the Established state."""
         return sum(1 for n in self.neighbors if n.state == "Established")

@@ -38,6 +38,7 @@ def test_live_device_facts(live_collector):
 def test_live_read_only_account_cannot_configure(inventory):
     """Defense in depth: the device itself must refuse config from the avi-ro account."""
     from pyats.topology import loader
+    from unicon.core.errors import SubCommandFailure
 
     settings = Settings()
     device_cfg = inventory.get("leaf1")
@@ -54,7 +55,8 @@ def test_live_read_only_account_cannot_configure(inventory):
     dev = tb.devices["leaf1"]
     dev.connect(log_stdout=False, init_config_commands=[], learn_hostname=False)
     try:
-        with pytest.raises(Exception):
+        # Must be the device's authorization refusal, not any random failure.
+        with pytest.raises(SubCommandFailure):
             dev.configure("interface Loopback99")
     finally:
         dev.disconnect()

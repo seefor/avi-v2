@@ -10,6 +10,8 @@ and says why (fail closed).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal
 
@@ -33,6 +35,15 @@ RunStatus = Literal[
 
 @dataclass(frozen=True)
 class RunResult:
+    """Outcome of one run. Which fields are set depends on ``status``:
+
+    * ``observed``: proposal (ask only), decision, collected, evidence_id
+    * ``collection_error``: proposal (ask only), decision, evidence_id of the error record
+    * ``rejected``: decision, plus proposal on the ask path
+    * ``declined``: proposal
+    * ``planning_error`` / ``model_unavailable``: message only
+    """
+
     run_id: str
     status: RunStatus
     message: str
@@ -62,6 +73,11 @@ class ObserveWorkflow:
         if self._planner is None:
             raise RuntimeError("ask() requires a planner")
         run_id = self._store.start_run("ask", request)
+        with self._unexpected_errors_recorded(run_id):
+            return self._ask(run_id, request)
+
+    def _ask(self, run_id: str, request: str) -> RunResult:
+        assert self._planner is not None
         try:
             plan = self._planner.plan(request)
         except ModelUnavailableError as exc:
@@ -87,12 +103,25 @@ class ObserveWorkflow:
         )
         if plan.proposal.action == "decline":
             return RunResult(run_id, "declined", plan.proposal.reason or "", proposal=plan.proposal)
+        # tool and device are passed separately so the model-free observe() path shares this method.
         return self._authorize_and_collect(run_id, plan.proposal.tool, plan.proposal.device, plan.proposal)
 
     def observe(self, tool: str, device: str) -> RunResult:
         """Direct path, no model: the same policy and evidence apply."""
         run_id = self._store.start_run("observe", None)
-        return self._authorize_and_collect(run_id, tool, device, None)
+        with self._unexpected_errors_recorded(run_id):
+            return self._authorize_and_collect(run_id, tool, device, None)
+
+    @contextmanager
+    def _unexpected_errors_recorded(self, run_id: str) -> Iterator[None]:
+        """Fail closed: an unanticipated error still leaves a terminal audit record, then propagates."""
+        try:
+            yield
+        except Exception as exc:
+            self._store.record_audit(
+                run_id, "unexpected_error", {"type": type(exc).__name__, "message": str(exc)[:500]}
+            )
+            raise
 
     def _authorize_and_collect(
         self, run_id: str, tool: str | None, device: str | None, proposal: ToolProposal | None

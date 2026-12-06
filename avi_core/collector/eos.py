@@ -26,35 +26,55 @@ EOS_COMMANDS: dict[ToolName, str] = {
 }
 
 
+def _object(value: Any, what: str) -> dict[str, Any]:
+    """Require a JSON object. Device output is untrusted; never assume its shape."""
+    if not isinstance(value, dict):
+        raise TypeError(f"{what} is {type(value).__name__}, expected an object")
+    return value
+
+
+def _asn(value: Any) -> int:
+    """EOS reports ASNs as strings ("65000"). Accept that or an int; reject bools and floats."""
+    if isinstance(value, bool):
+        raise TypeError("ASN must not be a boolean")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.isdigit():
+        return int(value)
+    raise ValueError(f"unsupported ASN format: {value!r}")
+
+
 def parse_bgp_summary(device: str, doc: dict[str, Any]) -> BgpSummary:
     """Normalize ``show ip bgp summary | json`` (default VRF)."""
-    vrfs = doc["vrfs"]
+    vrfs = _object(doc["vrfs"], "vrfs")
     if not vrfs:
         return BgpSummary(device=device, bgp_running=False)
-    vrf = vrfs["default"]
+    vrf = _object(vrfs["default"], "vrfs.default")
+    peers = _object(vrf["peers"], "vrfs.default.peers")
     neighbors = tuple(
         BgpNeighbor(
             peer_address=address,
-            peer_asn=int(peer["asn"]),
+            peer_asn=_asn(peer["asn"]),
             state=peer["peerState"],
             prefixes_received=peer.get("prefixReceived"),
             prefixes_accepted=peer.get("prefixAccepted"),
             description=peer.get("description"),
         )
-        for address, peer in vrf["peers"].items()
+        for address, peer in ((a, _object(p, f"peer {a}")) for a, p in peers.items())
     )
     return BgpSummary(
         device=device,
         vrf="default",
         bgp_running=True,
         router_id=vrf.get("routerId"),
-        local_asn=int(vrf["asn"]),
+        local_asn=_asn(vrf["asn"]),
         neighbors=neighbors,
     )
 
 
 def parse_device_facts(device: str, doc: dict[str, Any]) -> DeviceFacts:
     """Normalize ``show version | json``."""
+    doc = _object(doc, "show version output")
     return DeviceFacts(
         device=device,
         model=doc["modelName"],
@@ -86,7 +106,7 @@ def normalize(device: str, tool: ToolName, doc: dict[str, Any]) -> BgpSummary | 
     """Validate EOS JSON into a contract. Any shape problem fails closed."""
     try:
         return _PARSERS[tool](device, doc)
-    except (KeyError, TypeError, ValueError, ValidationError) as exc:
+    except (KeyError, TypeError, ValueError, AttributeError, RecursionError, ValidationError) as exc:
         raise CollectionError(
             "parse", device, tool.value, f"unexpected EOS output shape: {type(exc).__name__}: {exc}"
         ) from exc

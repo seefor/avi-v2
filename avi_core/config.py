@@ -17,6 +17,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class Settings(BaseSettings):
+    """All runtime settings. ``model`` is the LLM name passed to Ollama."""
+
     model_config = SettingsConfigDict(
         env_prefix="AVI_",
         env_file=".env",

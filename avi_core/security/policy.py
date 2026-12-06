@@ -18,13 +18,20 @@ from avi_core.inventory import Inventory
 
 @dataclass(frozen=True)
 class AuthorizedToolCall:
-    """A tool call that passed policy. Collectors accept nothing else."""
+    """A tool call that passed policy. Collectors accept nothing else.
+
+    Python can't make a constructor private. "Only ReadOnlyPolicy creates this"
+    is enforced by ``tests/unit/test_architecture.py``, which fails if production
+    code outside ``avi_core/security/`` constructs it.
+    """
 
     tool: ToolName
     device: str
 
 
 class PolicyDecision(BaseModel):
+    """Allow/deny verdict plus what was requested. Recorded for every request, allowed or not."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     allowed: bool

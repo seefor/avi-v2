@@ -12,12 +12,16 @@ from typing import Any, Literal, Protocol
 
 @dataclass(frozen=True)
 class ChatMessage:
+    """One prompt message sent to a model."""
+
     role: Literal["system", "user"]
     content: str
 
 
 @dataclass(frozen=True)
 class ModelReply:
+    """Raw model output. Untrusted until parsed and authorized."""
+
     text: str
     provider: str
     model: str
