@@ -14,40 +14,35 @@ import sqlite3
 import sys
 from collections.abc import Sequence
 
-import yaml
 from pydantic import ValidationError
 
-from avi_core.collector.base import Collector
-from avi_core.collector.fixture import FixtureCollector
 from avi_core.config import Settings
 from avi_core.contracts.bgp import BgpSummary
 from avi_core.contracts.facts import DeviceFacts
 from avi_core.contracts.tools import TOOL_CATALOG
 from avi_core.evidence.store import EvidenceStore, IntegrityError
-from avi_core.inventory import Inventory, load_inventory
-from avi_core.orchestration.models.ollama import OllamaProvider
-from avi_core.orchestration.planner import Planner
-from avi_core.orchestration.workflow import ObserveWorkflow, RunResult, RunStatus
-from avi_core.security.policy import ReadOnlyPolicy
+from avi_core.orchestration.workflow import RunResult, RunStatus
+from avi_core.security.redaction import Redactor
+from avi_core.wiring import ConfigError, build_redactor, build_workflow
 
 EXIT_CODES: dict[RunStatus, int] = {
     "observed": 0,
-    "declined": 2,
+    "refused_state_change": 2,
+    "needs_clarification": 2,
+    "unsupported": 2,
     "rejected": 2,
     "planning_error": 3,
     "model_unavailable": 3,
     "collection_error": 4,
+    "evidence_unavailable": 6,
 }
 EXIT_CONFIG_ERROR = 1
 EXIT_INTEGRITY_ERROR = 5
+EXIT_INTERNAL_ERROR = 7
 
 # C0/C1 control characters, except tab. Model- and device-controlled text is
 # printed to a terminal, so escape sequences in it must not reach the TTY.
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-
-
-class ConfigError(Exception):
-    """Configuration is incomplete for the requested operation."""
 
 
 def _safe(value: object) -> str:
@@ -55,58 +50,21 @@ def _safe(value: object) -> str:
     return _CONTROL_CHARS.sub("?", str(value))
 
 
-def build_collector(settings: Settings, inventory: Inventory) -> Collector:
-    """Create the configured Collector backend."""
-    if settings.collector_backend == "fixture":
-        return FixtureCollector(settings.resolve(settings.fixtures_dir))
-    if not settings.device_username or settings.device_password is None:
-        raise ConfigError(
-            "AVI_DEVICE_USERNAME and AVI_DEVICE_PASSWORD are required for the pyats backend "
-            "(see .env.example), or set AVI_COLLECTOR_BACKEND=fixture for offline use."
-        )
-    try:
-        from avi_core.collector.pyats import PyatsCollector
-    except ImportError as exc:
-        raise ConfigError("pyATS isn't installed. Run: pip install -e '.[lab]'") from exc
-    return PyatsCollector(
-        inventory,
-        settings.device_username,
-        settings.device_password,
-        settings.collector_timeout_s,
-    )
-
-
-def build_workflow(settings: Settings, store: EvidenceStore, with_model: bool) -> ObserveWorkflow:
-    """Wire inventory, policy, collector, and (optionally) the planner around a store."""
-    try:
-        inventory = load_inventory(settings.resolve(settings.inventory_path))
-    except (OSError, ValueError, ValidationError, yaml.YAMLError) as exc:
-        raise ConfigError(f"can't load inventory: {exc}") from exc
-    planner = None
-    if with_model:
-        try:
-            provider = OllamaProvider(settings.ollama_url, settings.model, settings.model_timeout_s)
-        except ValueError as exc:
-            raise ConfigError(str(exc)) from exc
-        planner = Planner(provider, inventory.names())
-    return ObserveWorkflow(
-        policy=ReadOnlyPolicy(inventory),
-        collector=build_collector(settings, inventory),
-        store=store,
-        planner=planner,
-    )
-
-
 def render(result: RunResult) -> str:
     """Human-readable result. Labels fixture data so it can't pass as live."""
-    lines = [f"run:      {result.run_id}", f"status:   {result.status}"]
+    lines = [
+        f"run:      {result.run_id or '(not recorded)'}",
+        f"status:   {result.status}  (decided by: {result.decided_by})",
+    ]
     if result.proposal is not None:
         proposal = result.proposal
-        reason = f" reason={_safe(repr(proposal.reason))}" if proposal.reason else ""
-        lines.append(
-            f"model:    proposed {proposal.action} tool={_safe(proposal.tool)} "
-            f"device={_safe(proposal.device)}{reason}"
-        )
+        if proposal.request_class == "read_only":
+            lines.append(
+                f"model:    classified read_only, proposed tool={_safe(proposal.tool)} "
+                f"device={_safe(proposal.device)}"
+            )
+        else:
+            lines.append(f"model:    classified {proposal.request_class}")
     if result.decision is not None:
         verdict = "ALLOWED" if result.decision.allowed else "DENIED"
         lines.append(f"policy:   {verdict}: {_safe(result.decision.reason)}")
@@ -119,7 +77,7 @@ def render(result: RunResult) -> str:
     collected = result.collected
     lines.append(f"evidence: {result.evidence_id}  collected_at={collected.collected_at.isoformat()}")
     lines.append(f"source:   {collected.source}")
-    if collected.source.startswith("fixture"):
+    if collected.is_fixture:
         lines.append("          ⚠ recorded fixture data, NOT a live device observation")
     lines.append("")
     lines.extend(_render_data(collected.data))
@@ -148,19 +106,8 @@ def _render_data(data: BgpSummary | DeviceFacts) -> list[str]:
     return out
 
 
-def _result_json(result: RunResult) -> str:
-    return json.dumps(
-        {
-            "run_id": result.run_id,
-            "status": result.status,
-            "message": result.message,
-            "evidence_id": result.evidence_id,
-            "proposal": result.proposal.model_dump() if result.proposal else None,
-            "decision": result.decision.model_dump() if result.decision else None,
-            "collected": result.collected.model_dump(mode="json") if result.collected else None,
-        },
-        indent=2,
-    )
+def _result_json(result: RunResult, redactor: Redactor) -> str:
+    return json.dumps(redactor.data(result.to_dict()), indent=2)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -196,11 +143,11 @@ def _run(args: argparse.Namespace, settings: Settings, store: EvidenceStore) -> 
         return _show_run(store, args.run_id)
     workflow = build_workflow(settings, store, with_model=args.command == "ask")
     result = workflow.ask(args.request) if args.command == "ask" else workflow.observe(args.tool, args.device)
-    print(_result_json(result) if args.json else render(result))
+    print(_result_json(result, build_redactor(settings)) if args.json else render(result))
     return EXIT_CODES[result.status]
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - one return per mapped exit code
     """Entry point for the ``avi`` command."""
     args = _parser().parse_args(argv)
 
@@ -211,7 +158,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         settings = Settings()
-        with EvidenceStore(settings.resolve(settings.evidence_db)) as store:
+        try:
+            store = EvidenceStore(settings.resolve(settings.evidence_db), redactor=build_redactor(settings))
+        except (sqlite3.Error, OSError) as exc:
+            print(f"evidence store unavailable, nothing was run: {exc}", file=sys.stderr)
+            return EXIT_CODES["evidence_unavailable"]
+        with store:
             return _run(args, settings, store)
     except (ConfigError, ValidationError) as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
@@ -222,6 +174,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except sqlite3.Error as exc:
         print(f"evidence store error: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
+    except Exception as exc:  # noqa: BLE001 - last resort: never print an unredacted traceback
+        redactor = build_redactor(settings) if "settings" in locals() else Redactor()
+        print(f"internal error: {redactor.text(f'{type(exc).__name__}: {exc}')}", file=sys.stderr)
+        return EXIT_INTERNAL_ERROR
 
 
 if __name__ == "__main__":

@@ -10,9 +10,11 @@
 #
 # Image: Arista cEOS-lab. Free, but the download needs an Arista account and the
 # image can't be redistributed. Import it, then (optionally) override the tag:
-#   docker import cEOS-lab-<ver>.tar.xz ceos:<ver>
+#   docker import cEOS64-lab-<ver>.tar.xz ceos:<ver>
 #   CEOS_IMAGE=ceos:<ver> containerlab deploy -t lab/containerlab/avi.clab.yml
 name: avi
+# Tested versions: NONE YET. Target: containerlab v0.83.0, cEOS-lab 4.32.0F (cEOS64).
+# See docs/LIVE_LAB_ACCEPTANCE.md. Update this line with the versions that pass.
 
 mgmt:
   network: avi-mgmt
@@ -21,9 +23,9 @@ mgmt:
 topology:
   kinds:
     arista_ceos:
+      # Management VRF "MGMT" is configured in each startup-config (Containerlab
+      # doesn't merge its template into a user-provided startup-config).
       image: ${CEOS_IMAGE:=ceos:4.32.0F}
-      env:
-        CLAB_MGMT_VRF: MGMT
 
   nodes:
     spine1:

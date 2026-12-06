@@ -37,16 +37,16 @@ def test_neighbor_rejects_non_ip_address():
 
 def test_proposal_requires_tool_and_device_for_call():
     with pytest.raises(ValidationError):
-        ToolProposal(action="call_tool", tool="bgp_summary")
+        ToolProposal(request_class="read_only", tool="bgp_summary")
 
 
 def test_proposal_decline_requires_reason():
     with pytest.raises(ValidationError):
-        ToolProposal(action="decline")
+        ToolProposal(request_class="unsupported")
 
 
 def test_proposal_forbids_extra_fields_such_as_command():
     with pytest.raises(ValidationError):
         ToolProposal.model_validate(
-            {"action": "call_tool", "tool": "bgp_summary", "device": "leaf1", "command": "conf t"}
+            {"request_class": "read_only", "tool": "bgp_summary", "device": "leaf1", "command": "conf t"}
         )

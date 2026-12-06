@@ -66,6 +66,6 @@ def test_control_characters_from_untrusted_text_are_neutralised():
     from avi_core.contracts.tools import ToolProposal
     from avi_core.orchestration.workflow import RunResult
 
-    proposal = ToolProposal(action="decline", reason="\x1b[2Jcleared screen")
-    out = cli.render(RunResult("run-x", "declined", "\x1b]0;pwned\x07", proposal=proposal))
+    proposal = ToolProposal(request_class="unsupported", reason="\x1b[2Jcleared screen")
+    out = cli.render(RunResult("run-x", "unsupported", "\x1b]0;pwned\x07", "model", proposal=proposal))
     assert "\x1b" not in out and "\x07" not in out

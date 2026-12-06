@@ -17,7 +17,8 @@ from avi_core.orchestration.planner import Planner
 from avi_core.orchestration.workflow import ObserveWorkflow
 from avi_core.security.policy import ReadOnlyPolicy
 
-FIXTURES_DIR = PROJECT_ROOT / "fixtures" / "eos"
+FIXTURES_DIR = PROJECT_ROOT / "fixtures" / "eos" / "synthetic"
+CAPTURED_DIR = PROJECT_ROOT / "fixtures" / "eos" / "captured"
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

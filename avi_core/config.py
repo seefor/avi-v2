@@ -28,7 +28,7 @@ class Settings(BaseSettings):
 
     inventory_path: Path = Path("lab/inventory.yaml")
     evidence_db: Path = Path(".avi/evidence.db")
-    fixtures_dir: Path = Path("fixtures/eos")
+    fixtures_dir: Path = Path("fixtures/eos/synthetic")
 
     collector_backend: Literal["pyats", "fixture"] = "pyats"
     collector_timeout_s: int = Field(default=15, ge=1, le=120)
@@ -37,6 +37,7 @@ class Settings(BaseSettings):
 
     ollama_url: str = "http://localhost:11434"
     model: str = "llama3.2:3b"
+    model_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     model_timeout_s: float = Field(default=60.0, gt=0, le=600)
 
     def resolve(self, path: Path) -> Path:

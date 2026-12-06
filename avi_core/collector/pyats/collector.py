@@ -7,8 +7,10 @@ Read-only controls, in depth:
 2. Unicon is told to run **no** config-mode commands on connect
    (``init_config_commands=[]``). By default Unicon may enter config mode to set
    terminal options, which a read-only collector must not do.
-3. The lab account ``avi-ro`` has the EOS role ``network-operator``, so the
-   device itself refuses configuration even if (1) and (2) were bypassed.
+3. The lab account ``avi-ro`` has the custom EOS role ``avi-readonly``, which
+   permits only the commands in ``EOS_COMMANDS`` plus terminal settings, so the
+   device itself refuses anything else even if (1) and (2) were bypassed. (The
+   built-in ``network-operator`` role would not: it permits ``configure``.)
 
 The testbed is built in memory from the inventory plus env credentials; no
 credentials file is written to disk.
@@ -16,7 +18,6 @@ credentials file is written to disk.
 
 from __future__ import annotations
 
-import json
 import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -28,6 +29,7 @@ from avi_core.collector.eos import EOS_COMMANDS, decode_json, normalize
 from avi_core.contracts.observation import CollectedData, CollectionError, CollectionErrorKind
 from avi_core.inventory import Device, Inventory
 from avi_core.security.policy import AuthorizedToolCall
+from avi_core.security.redaction import Redactor
 
 TestbedLoader = Callable[[dict[str, Any]], Any]
 
@@ -152,9 +154,4 @@ class PyatsCollector:
 
     def _redact(self, message: str) -> str:
         """Remove the password, including the escaped forms repr() and JSON produce."""
-        secret = self._password.get_secret_value()
-        if not secret:
-            return message
-        for form in {secret, repr(secret)[1:-1], json.dumps(secret)[1:-1]}:
-            message = message.replace(form, "***")
-        return message
+        return Redactor([self._password.get_secret_value()]).text(message)

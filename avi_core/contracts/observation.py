@@ -29,6 +29,11 @@ class CollectedData(BaseModel):
     data: BgpSummary | DeviceFacts
     raw: dict[str, Any]
 
+    @property
+    def is_fixture(self) -> bool:
+        """True for recorded fixture data. Fixture sources always start with ``fixture:``."""
+        return self.source.startswith("fixture")
+
 
 class CollectionError(Exception):
     """A typed, device-level collection failure. Recorded as evidence, never swallowed."""

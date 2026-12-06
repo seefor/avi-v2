@@ -1,6 +1,6 @@
 """Fixture-backed Collector for tests and offline demos.
 
-It reads recorded EOS JSON from ``fixtures/eos/<device>/<tool>.json`` and runs
+It reads recorded EOS JSON from ``<fixtures_dir>/<device>/<tool>.json`` (default ``fixtures/eos/synthetic``) and runs
 it through the **same** normalizers as the live backend. Every fixture declares
 ``_provenance`` and ``_collected_at``. Provenance appears in ``source`` so that
 fixture data can never be mistaken for a live observation, and the timestamp is

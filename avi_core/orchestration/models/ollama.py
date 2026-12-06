@@ -36,9 +36,10 @@ class OllamaProvider:
 
     name = "ollama"
 
-    def __init__(self, base_url: str, model: str, timeout_s: float) -> None:
+    def __init__(self, base_url: str, model: str, timeout_s: float, temperature: float = 0.0) -> None:
         self._url = _endpoint(base_url)
         self.model = model
+        self.temperature = temperature
         self._timeout_s = timeout_s
 
     def complete_json(self, messages: list[ChatMessage], schema: dict[str, Any]) -> ModelReply:
@@ -49,7 +50,7 @@ class OllamaProvider:
                 "messages": [{"role": m.role, "content": m.content} for m in messages],
                 "format": schema,
                 "stream": False,
-                "options": {"temperature": 0},
+                "options": {"temperature": self.temperature},
             }
         ).encode("utf-8")
         request = urllib.request.Request(  # noqa: S310 - scheme checked in _endpoint()

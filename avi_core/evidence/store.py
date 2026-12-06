@@ -7,20 +7,28 @@ Two record types, one ``run_id`` to correlate them:
 * ``audit_events``: what AVI itself did: model proposals, policy decisions,
   planning and unexpected errors. This is the agent trace and audit record.
 
-Rows are append-only (triggers reject UPDATE and DELETE) and every payload carries
-a sha256, re-checked on read. What that does and doesn't protect against:
+What "append-only" means here, precisely (verified by tests/unit/test_evidence.py):
 
-* It stops accidental modification through SQL and detects payload corruption
-  or a casual edit.
-* It does **not** stop someone with write access to the file: they can drop the
-  triggers, edit a row, and recompute its hash, or delete whole rows. Keyed or
-  chained hashing is tracked for a later episode (see docs/MIGRATION_PLAN.md).
+* Enforced inside SQLite, for any connection: ``UPDATE`` and ``DELETE`` abort,
+  and an ``INSERT`` that reuses an existing ID **or rowid** aborts, which closes
+  the ``INSERT OR REPLACE`` paths (REPLACE otherwise deletes the old row
+  without firing DELETE triggers). ``ON CONFLICT DO UPDATE`` hits the UPDATE
+  trigger.
+* Detected on read: each payload's sha256 is re-checked, so corruption or a
+  payload edited without fixing the hash raises ``IntegrityError``.
+* **Not** prevented: anyone who can write the file can ``DROP TRIGGER``,
+  ``DROP TABLE``, recompute hashes, or delete the file. This is evidence for
+  operators, not tamper-proof storage. Hash chains, keyed hashes, and external
+  immutable storage are possible future enhancements (docs/MIGRATION_PLAN.md).
 
-Callers pass typed contracts; nothing here accepts credentials.
+Every persisted string passes through a ``Redactor`` first. A failed write
+raises ``EvidenceWriteError`` so callers can stop and report that evidence was
+not recorded, instead of carrying on as if it had been.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import sqlite3
@@ -31,8 +39,17 @@ from types import TracebackType
 from typing import Any, Literal
 
 from avi_core.contracts.observation import CollectedData, CollectionError
+from avi_core.security.redaction import Redactor
 
-AuditKind = Literal["model_proposal", "planning_error", "policy_decision", "unexpected_error"]
+AuditKind = Literal[
+    "request_screen",
+    "model_proposal",
+    "planning_error",
+    "grounding_check",
+    "policy_decision",
+    "unexpected_error",
+    "outcome",
+]
 
 # Static SQL only. Rows come back as sqlite3.Row, so field names come from the
 # query itself and there's no second column list to keep in sync.
@@ -78,13 +95,17 @@ CREATE INDEX IF NOT EXISTS idx_observations_run ON observations(run_id);
 CREATE INDEX IF NOT EXISTS idx_audit_events_run ON audit_events(run_id);
 """
 
-# Table and operation names come only from these constants, never from input,
-# so building the trigger DDL with an f-string is safe.
-_APPEND_ONLY_TABLES = ("runs", "observations", "audit_events")
+# Table, key, and operation names come only from these constants, never from
+# input, so building the trigger DDL with an f-string is safe.
+_APPEND_ONLY_TABLES = {"runs": "run_id", "observations": "evidence_id", "audit_events": "event_id"}
 
 
 class IntegrityError(Exception):
     """A stored payload no longer matches its recorded hash."""
+
+
+class EvidenceWriteError(Exception):
+    """Evidence could not be persisted. Callers must stop and say so."""
 
 
 def _now() -> str:
@@ -113,21 +134,36 @@ def _observation_record(row: sqlite3.Row) -> dict[str, Any]:
 class EvidenceStore:
     """Append-only SQLite store for observations and audit events."""
 
-    def __init__(self, path: Path | str = ":memory:") -> None:
+    def __init__(self, path: Path | str = ":memory:", redactor: Redactor | None = None) -> None:
+        self._redactor = redactor or Redactor()
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(path))
         try:
             self._conn.row_factory = sqlite3.Row
             self._conn.execute("PRAGMA foreign_keys = ON")
+            self._conn.execute("PRAGMA recursive_triggers = ON")
             self._conn.executescript(_SCHEMA)
-            for table in _APPEND_ONLY_TABLES:
+            for table, key in _APPEND_ONLY_TABLES.items():
                 for op in ("UPDATE", "DELETE"):
                     self._conn.execute(
                         f"CREATE TRIGGER IF NOT EXISTS {table}_no_{op.lower()} "
                         f"BEFORE {op} ON {table} "
                         f"BEGIN SELECT RAISE(ABORT, '{table} is append-only'); END"
                     )
+                # Blocks INSERT OR REPLACE, which would otherwise delete the old row
+                # without firing the DELETE trigger on connections that don't
+                # enable recursive_triggers. Checks both the key and the rowid:
+                # REPLACE with a new key but an existing explicit rowid also
+                # overwrites (found in review, 2026-12-06).
+                # table/key come from the constant dict above, never from input.
+                self._conn.execute(
+                    f"CREATE TRIGGER IF NOT EXISTS {table}_no_replace "  # noqa: S608  # nosec B608
+                    f"BEFORE INSERT ON {table} "
+                    f"WHEN EXISTS (SELECT 1 FROM {table} WHERE {key} = NEW.{key}) "
+                    f"OR EXISTS (SELECT 1 FROM {table} WHERE rowid = NEW.rowid) "
+                    f"BEGIN SELECT RAISE(ABORT, '{table} is append-only'); END"
+                )
             self._conn.commit()
         except sqlite3.Error:
             self._conn.close()
@@ -151,11 +187,11 @@ class EvidenceStore:
     def start_run(self, mode: Literal["ask", "observe"], request: str | None) -> str:
         """Create a run and return its id."""
         run_id = f"run-{uuid.uuid4().hex[:12]}"
-        self._conn.execute(
+        stored_request = None if request is None else self._redactor.text(request)
+        self._write(
             "INSERT INTO runs (run_id, started_at, mode, request) VALUES (?, ?, ?, ?)",
-            (run_id, _now(), mode, request),
+            (run_id, _now(), mode, stored_request),
         )
-        self._conn.commit()
         return run_id
 
     def record_observation(self, run_id: str, collected: CollectedData) -> str:
@@ -191,13 +227,12 @@ class EvidenceStore:
     def record_audit(self, run_id: str, kind: AuditKind, payload: dict[str, Any]) -> str:
         """Persist an audit event (model proposal, policy decision, or error)."""
         event_id = f"aud-{uuid.uuid4().hex[:12]}"
-        text, digest = _canonical(payload)
-        self._conn.execute(
+        text, digest = _canonical(self._redactor.data(payload))
+        self._write(
             "INSERT INTO audit_events (event_id, run_id, kind, recorded_at, payload_json, payload_sha256) "
             "VALUES (?, ?, ?, ?, ?, ?)",
             (event_id, run_id, kind, _now(), text, digest),
         )
-        self._conn.commit()
         return event_id
 
     def get_observation(self, evidence_id: str) -> dict[str, Any] | None:
@@ -241,8 +276,8 @@ class EvidenceStore:
         payload: dict[str, Any],
     ) -> str:
         evidence_id = f"evd-{uuid.uuid4().hex[:12]}"
-        text, digest = _canonical(payload)
-        self._conn.execute(
+        text, digest = _canonical(self._redactor.data(payload))
+        self._write(
             "INSERT INTO observations (evidence_id, run_id, device, tool, status, source, "
             "collected_at, recorded_at, error_kind, payload_json, payload_sha256) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -251,5 +286,14 @@ class EvidenceStore:
                 collected_at, _now(), error_kind, text, digest,
             ),
         )
-        self._conn.commit()
         return evidence_id
+
+    def _write(self, sql: str, params: tuple[Any, ...]) -> None:
+        try:
+            self._conn.execute(sql, params)
+            self._conn.commit()
+        except sqlite3.Error as exc:
+            # The original write error is what the caller must see.
+            with contextlib.suppress(sqlite3.Error):
+                self._conn.rollback()
+            raise EvidenceWriteError(f"evidence not persisted: {type(exc).__name__}: {exc}") from exc

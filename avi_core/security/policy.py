@@ -46,6 +46,10 @@ class ReadOnlyPolicy:
     def __init__(self, inventory: Inventory) -> None:
         self._inventory = inventory
 
+    def device_names(self) -> list[str]:
+        """Inventory device names (used to phrase clarification questions)."""
+        return self._inventory.names()
+
     def evaluate(
         self, tool: str | None, device: str | None
     ) -> tuple[PolicyDecision, AuthorizedToolCall | None]:

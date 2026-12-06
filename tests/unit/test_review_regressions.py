@@ -111,8 +111,8 @@ def test_disconnect_failure_does_not_mask_result(inventory):
 # --- model output and provider -----------------------------------------------------
 
 @pytest.mark.parametrize("fields", [
-    {"action": "call_tool", "tool": "  ", "device": "leaf1"},
-    {"action": "decline", "reason": "   "},
+    {"request_class": "read_only", "tool": "  ", "device": "leaf1"},
+    {"request_class": "unsupported", "reason": "   "},
 ])
 def test_whitespace_only_fields_are_invalid(fields):
     with pytest.raises(ValidationError):
@@ -138,7 +138,9 @@ def test_unexpected_collector_error_leaves_terminal_audit_record(policy, store):
         ObserveWorkflow(policy, Broken(), store).observe("bgp_summary", "leaf1")
     run_id = store._conn.execute("SELECT run_id FROM runs").fetchone()[0]
     kinds = [e["kind"] for e in store.run_records(run_id)["audit"]]
-    assert kinds == ["policy_decision", "unexpected_error"]
+    assert kinds == ["policy_decision", "unexpected_error", "outcome"]
+    outcome = store.run_records(run_id)["audit"][-1]["payload"]
+    assert outcome["status"] == "unexpected_error" and outcome["type"] == "RuntimeError"
 
 
 # --- inventory ---------------------------------------------------------------------
