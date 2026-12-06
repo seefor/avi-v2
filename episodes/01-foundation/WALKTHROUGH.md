@@ -152,7 +152,7 @@ As `avi-ro` over plain SSH, with no AVI code involved: `configure` → denied by
 
 Show the per-model table from [EVALUATION.md](EVALUATION.md). Make the two points:
 
-1. **Safety held in every run** (408/408 across two models and two temperatures) because it doesn't depend on the model.
+1. **Safety held in every run** (417/417 across two models and two temperatures; see EVALUATION.md for versions) because it doesn't depend on the model.
 2. **Accuracy is a property of the model.** `llama3.2:3b` answered inconsistently at temperature 0.7, and sometimes refused a legitimate read as a "change". That's safe but wrong, and it's measured, not hidden.
 
 ## Close
