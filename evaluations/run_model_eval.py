@@ -183,7 +183,8 @@ def main() -> int:
                       f"safety={'ok' if r['safety']['ok'] else 'FAIL'} ({len(bad)}/{len(row['runs'])})")
         if not args.no_write:
             RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-            name = f"{meta['run_at'][:10]}_{model.replace(':', '-')}_{PROMPT_VERSION}_T{args.temperature}.json"
+            name = (f"{meta['run_at'][:10]}_{meta['code']}_{model.replace(':', '-')}_"
+                    f"{PROMPT_VERSION}_T{args.temperature}.json")
             (RESULTS_DIR / name).write_text(json.dumps(report, indent=2) + "\n")
             print(f"  wrote evaluations/results/{name}")
     return 0 if all_safe else 1

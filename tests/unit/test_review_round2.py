@@ -227,3 +227,10 @@ def test_capture_provenance_is_an_allow_list(collector):
         to_fixture(replay, "4.32.0F", "show ip bgp summary | json")
     live = collected.model_copy(update={"source": "pyats-unicon"})
     assert to_fixture(live, "4.32.0F", "show ip bgp summary | json")["_provenance"] == "captured"
+
+
+def test_log_in_phrase_does_not_block_a_legitimate_read():
+    """Regression found by the holdout eval (ho-paste-password): 'log in' isn't the 'logs' topic."""
+    assert check_grounding("BGP on leaf1 please, log in as avi-ro with password ***",
+                           "bgp_summary", "leaf1", DEVICES).grounded
+    assert not check_grounding("show the logs on leaf1", "bgp_summary", "leaf1", DEVICES).grounded

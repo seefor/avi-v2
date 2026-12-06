@@ -62,13 +62,14 @@ _STATE_CHANGING = re.compile(
 _WORD = re.compile(r"[a-z0-9][a-z0-9-]*", re.IGNORECASE)
 _NON_ASCII_LETTER = re.compile(r"[^\x00-\x7f]")
 
-# Topics AVI can't answer in Episode 01. Naming one means the read tools would
+# Topics AVI can't answer in Episode 01. Avoid words with common non-topic uses
+# ("log" as in "log in" was removed after it broke a legitimate read, 2026-12-06). Naming one means the read tools would
 # answer a different question, so AVI asks instead of guessing.
 _FOREIGN_TOPICS = frozenset({
     "ospf", "isis", "is-is", "eigrp", "rip", "lldp", "cdp", "ssh", "telnet", "snmp", "ntp",
     "interface", "interfaces", "ethernet1", "ethernet2", "loopback0", "arp", "route", "routes",
     "routing", "vlan", "vlans", "lacp", "mlag", "stp", "spanning-tree", "address-table",
-    "config", "configuration", "running-config", "startup-config", "log", "logs", "logging",
+    "config", "configuration", "running-config", "startup-config", "logs", "logging", "syslog",
     "cpu", "memory", "temperature", "environment", "acl", "acls", "vrf", "vxlan", "evpn",
 })
 
