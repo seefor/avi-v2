@@ -1,27 +1,28 @@
-# AVI v2 Episodes
+# Episodes
 
-Each episode adds one capability while preserving the controls from every previous layer.
+Episode folders contain **documentation only**. All code lives in `avi_core/`, which is one application that grows each episode. To reproduce an episode exactly, check out its tag:
 
-| # | Folder | Core Question |
-|---|---|---|
-| 01 | `01-tools` | Can an AI safely observe a real network? |
-| 02 | `02-evidence` | How do we prove what the agent actually saw? |
-| 03 | `03-state` | Can AVI turn pyATS output into usable network state? |
-| 04 | `04-structure` | Why must agent output be validated? |
-| 05 | `05-scale` | What changes when AVI looks at multiple devices? |
-| 06 | `06-context` | What information should AVI actually see? |
-| 07 | `07-intent` | How does intended state compare with live state? |
-| 08 | `08-rag` | How does AVI use runbooks and operational knowledge? |
-| 09 | `09-harness` | What controls belong around the model? |
-| 10 | `10-loops` | When should AVI investigate further or stop? |
-| 11 | `11-verification` | Does the evidence support AVI's hypothesis? |
-| 12 | `12-mcp` | How do AVI's safe tools become reusable? |
-| 13 | `13-human-approval` | When does AVI need explicit permission? |
-| 14 | `14-change-planning` | What must exist before execution? |
-| 15 | `15-controlled-action` | How does AVI safely perform one bounded lab change? |
+```bash
+git checkout ep01
+```
 
-## Episode Contract
+| # | Folder | Title | Tag |
+|---|---|---|---|
+| 01 | [01-foundation](01-foundation/) | Building an AI Network Engineer from Scratch | `ep01` (pending the live-lab gate) |
+| 02 | 02-network-state | Stop Feeding Raw CLI Output to AI Agents | — |
+| 03 | 03-intent | Intent vs. Operational State | — |
+| 04 | 04-context | Beyond Prompt Engineering: Context Engineering | — |
+| 05 | 05-harness | Building an AI Agent Harness | — |
+| 06 | 06-investigation | Teaching an AI Agent to Investigate and Verify | — |
+| 07 | 07-mcp | Building MCP Servers You Can Actually Trust | — |
+| 08 | 08-governance | Before Your AI Agent Touches the Network | — |
+| 09 | 09-execution | I Finally Let My AI Agent Change the Network | — |
+| 10 | 10-integration | Building an Event-Driven Agentic NetOps Platform | — |
 
-Every episode folder contains a technical README and a `docs/episode-NN-walkthrough.md` teaching guide. The walkthrough is designed to be used while recording the matching YouTube episode.
+Each episode has three documents:
 
-Every episode must show both a successful path and a failure, rejection, or safety-boundary path.
+- `README.md`: the operational problem, principle, NAF alignment, decisions, security boundary, and what AVI still can't do.
+- `WALKTHROUGH.md`: the recording script and demo, with success and failure paths.
+- `EVALUATION.md`: how the episode's claims are tested, and what's verified vs only tested.
+
+See [docs/SERIES_ROADMAP.md](../docs/SERIES_ROADMAP.md).
