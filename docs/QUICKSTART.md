@@ -22,7 +22,7 @@ cp .env.example .env           # AVI_COLLECTOR_BACKEND=fixture
 pytest
 ```
 
-Expected: `112 passed, 8 skipped`. The skipped tests need the lab or a model.
+Expected: `226 passed, 8 skipped`. The skipped tests need the lab or a model.
 
 ```bash
 avi tools
@@ -79,7 +79,7 @@ In `.env`:
 
 ```bash
 AVI_COLLECTOR_BACKEND=pyats
-AVI_DEVICE_USERNAME=avi-ro       # read-only EOS role network-operator
+AVI_DEVICE_USERNAME=avi-ro       # custom read-only EOS role avi-readonly
 AVI_DEVICE_PASSWORD=avi-ro-lab   # lab-only
 ```
 

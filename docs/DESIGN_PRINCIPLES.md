@@ -5,14 +5,16 @@ Each principle names where it is enforced. A principle that is only written down
 | # | Principle | Meaning | Enforced by (Ep01) |
 |---|---|---|---|
 | 1 | **Modular monolith first** | One package, explicit module boundaries; separate services only on demonstrated need | `avi_core/` layout; [ARCHITECTURE.md](ARCHITECTURE.md) |
-| 2 | **The model is not the application** | The model proposes. Code authorizes, executes, records, verifies. | `orchestration/planner.py` returns an untrusted `ToolProposal`; only `security/policy.py` creates an `AuthorizedToolCall` |
+| 2 | **The model is not the application** | The model proposes. Code authorizes, executes, records, verifies. | `orchestration/planner.py` returns an untrusted `ToolProposal`; only `security/policy.py` creates an `AuthorizedToolCall` (`test_architecture.py`) |
+| 2b | **Classification is advice, not authorization** | Model or screen can make AVI refuse or ask; only policy can allow | `workflow.py`: non-`read_only` classes stop the run; `read_only` still passes grounding + policy |
+| 2c | **Never substitute** | A change request never gets a read as its answer; an unclear request gets a question, not a guess | `screening.py` (`screen_request`, `check_grounding`) |
 | 3 | **Evidence before conclusions** | Every operational claim traces to an evidence ID with a collection timestamp and source | `contracts/observation.py` requires `evidence_id`, `collected_at`, `source`; `evidence/store.py` stores a payload hash |
 | 4 | **Deterministic first, agentic where justified** | Use an LLM only where interpretation is needed | Ep01's only model task is mapping free text to a tool request. `avi observe` runs the same path with no model at all. |
-| 5 | **Least privilege** | Separate read, write, device access, and execution identity | Collector-only package in Ep01; fixed tool→command map; lab read-only account `avi-ro` with EOS role `network-operator`; Unicon `init_config_commands=[]` |
+| 5 | **Least privilege** | Separate read, write, device access, and execution identity | Collector-only package in Ep01; fixed tool→command map; lab account `avi-ro` with custom role `avi-readonly` permitting only the two Ep01 commands (`test_lab_configs.py`); Unicon `init_config_commands=[]` |
 | 6 | **Progressive trust** | Capabilities arrive episode by episode, with tests | [SERIES_ROADMAP.md](SERIES_ROADMAP.md); `AGENTS.md` forbids early capabilities |
 | 7 | **MCP is an integration protocol** | MCP doesn't replace authorization | Ep07: the MCP server calls the same `security/` policy |
 | 8 | **Provider independence** | No provider types leak past `orchestration/models/` | `ModelProvider` protocol; `ScriptedModelProvider` proves a second implementation |
-| 9 | **Fail closed** | Malformed, unauthorized, missing, or stale → stop | Schema errors, unknown tools/devices, a missing collection timestamp, and collector timeouts all end the workflow with a recorded refusal or error, never a partial result presented as success |
+| 9 | **Fail closed** | Malformed, unauthorized, missing, or stale → stop | Schema errors, unknown tools/devices, a missing collection timestamp, collector timeouts, and evidence-store failures all end the run with a refusal or error, never a partial result presented as success. Unrecorded results are withheld. |
 | 10 | **Untrusted data stays data** | Device output and retrieved documents are never instructions | Device JSON is parsed and validated, never interpolated into prompts in Ep01. Retrieved documents are delimited and labelled (Ep04). |
 | 11 | **No fabricated freshness** | Missing timestamps are errors, not "now" | `Observation.collected_at` is required; normalizers never default it. (Fixes legacy Ep03 `observed_at` defaulting.) |
 | 12 | **Absence is not evidence** | A missing observation produces `unknown`, never `drift` or `healthy` | Ep03 comparator (semantics carried over from `avi-naf-workshop`) |

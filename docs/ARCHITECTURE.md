@@ -12,45 +12,61 @@ The language model proposes. The application decides, executes, records, and ver
 
 ## Data flow (Episode 01)
 
+Six distinct things happen, and the episode keeps them visibly separate:
+
+| # | Concern | Who does it | Can it allow an action? |
+|---|---|---|---|
+| 1 | **Model reasoning:** classify the request, propose one tool call | The LLM (planner) | No |
+| 2 | **Tool request:** the typed `ToolProposal` | Data contract | No |
+| 3 | **Deterministic authorization:** screen, grounding, policy | Code | Only the policy can allow; screen and grounding can only refuse or ask |
+| 4 | **Network collection:** fixed `show … \| json` over SSH | Collector | n/a |
+| 5 | **Evidence recording:** every step, one terminal outcome | Evidence store | n/a |
+| 6 | **Operator-facing result:** status, which layer decided, data | CLI | No (renders only) |
+
 ```text
- Operator
-    │  "what is the BGP state on leaf1?"
+ Operator: "what is the BGP state on leaf1?"
+    │
     ▼
-┌─────────────────────────── Presentation (CLI) ───────────────────────────┐
-│ avi ask "..."            avi observe --device leaf1 --tool bgp_summary   │
-└──────────┬───────────────────────────────────────┬───────────────────────┘
-           │                                       │ (no model on this path)
-           ▼                                       │
-┌──────── Orchestration ────────┐                  │
-│ Planner                       │                  │
-│  prompt = tool catalog +      │                  │
-│           device NAMES only   │                  │
-│  ModelProvider (Ollama/Fake)  │                  │
-│  → ToolProposal  (UNTRUSTED)  │                  │
-└──────────┬────────────────────┘                  │
-           ▼                                       ▼
-┌──────────────────────── Security: ReadOnlyPolicy ────────────────────────┐
-│ schema-valid?  tool in allowlist?  device in inventory?  → AuthorizedCall │
-│ anything else → PolicyDecision(allowed=False, reason=...)   (fail closed) │
-└──────────┬───────────────────────────────────────────────────────────────┘
-           ▼
-┌──────────────────────── Collector (pyATS / Unicon) ──────────────────────┐
-│ fixed tool→command map · credentials from env · no config mode · timeout │
-│ device JSON → Pydantic normalizer → BgpSummary / DeviceFacts             │
-└──────────┬───────────────────────────────────────────────────────────────┘
-           ▼
-┌──────────────────────── Evidence (SQLite) ───────────────────────────────┐
-│ observations (network state)  ·  audit events (proposal, decision, error) │
-│ shared run_id · sha256 per payload · append-only triggers                 │
-└──────────────────────────────────────────────────────────────────────────┘
+ Presentation (CLI) ──── avi observe --device leaf1 --tool bgp_summary ─────────┐
+    │ avi ask "..."                                    (no model on this path)  │
+    ▼                                                                           │
+ Request screen (code, ORIGINAL text) ── change language? → refused_state_change │
+    │   model never consulted; mixed read/write runs nothing; non-ASCII letters    │
+    │   → unsupported (homoglyphs can't hide a verb)                               │
+    ▼                                                                           │
+ Redactor ── masks credentials; only the redacted text is stored or sent        │
+    ▼                                                                           │
+ Planner (LLM) ── prompt: tool catalog + device NAMES only                      │
+    │  → ToolProposal {request_class, tool?, device?, reason?}   UNTRUSTED       │
+    │  state_changing → refused · ambiguous → needs_clarification ·             │
+    │  unsupported → unsupported                                                │
+    ▼  read_only                                                                │
+ Grounding (code) ── exactly one device + the tool's topic named; no OSPF/SSH/ │
+    │                 interfaces/...; uncatalogued tools left to policy          │
+    │                 no → needs_clarification (never guess)                    │
+    ▼                                                                           ▼
+ ReadOnlyPolicy (code) ── catalogued read-only tool? inventory device? ── THE ONLY "ALLOW"
+    │  deny → rejected
+    ▼  AuthorizedToolCall
+ Collector (pyATS/Unicon) ── fixed tool→command map · env credentials ·
+    │                        no config mode · avi-ro account (device-side allowlist role)
+    ▼
+ Evidence (SQLite) ── request_screen · model_proposal · grounding_check ·
+                      policy_decision · observation | error · outcome
 ```
+
+`RunResult.decided_by` names the layer that ended the run (`request_screen`, `model`, `grounding`, `policy`, `collector`, `planner`, `evidence_store`).
+
+**Classification is advice, not authorization.** The model's `request_class` and the deterministic screen can only make AVI *refuse or ask*. A `read_only` label grants nothing: the request still has to pass grounding and the policy. Sophisticated intent and claim verification are Episode 06.
+
+**Episode 01 is a Collector episode with foundational Orchestration.** Its network capability belongs to the NAF Collector block. The screen → planner → grounding → policy → record sequence is the first, deliberately minimal slice of Orchestration; Episode 05 turns it into the harness.
 
 ## Trust levels of data
 
 | Data | Trust | Handling |
 |---|---|---|
-| Operator request text | Untrusted input | Passed to the model as data; never interpreted by code as an instruction |
-| Model output | **Untrusted** | Parsed into `ToolProposal` (strict schema, `extra="forbid"`), then authorized by policy |
+| Operator request text | Untrusted input | Redacted, screened for change language, then passed to the model as delimited data; never interpreted by code as an instruction |
+| Model output | **Untrusted** | Parsed into `ToolProposal` (strict schema, `extra="forbid"`), grounded against the request text, then authorized by policy |
 | `AuthorizedToolCall` | Trusted | Created only by `ReadOnlyPolicy.evaluate()`. Python can't make a constructor private, so `tests/unit/test_architecture.py` fails if production code anywhere else constructs one. |
 | Device output | Untrusted data | Parsed as JSON and validated by Pydantic; never given to the model as instructions |
 | Inventory | Trusted config | Committed for the lab; device credentials are **not** in it |
@@ -65,13 +81,15 @@ Modules appear in the episode that needs them. Rows marked *planned* **do not ex
 | `avi_core/config.py` | — | Ep01 | Typed settings from env / `.env` |
 | `avi_core/inventory.py` | Intent (stand-in) | Ep01 | Static device inventory; **replaced by Infrahub in Ep03** |
 | `avi_core/contracts/` | cross-cutting | Ep01 | Pydantic contracts: tools, BGP state, observations |
-| `avi_core/security/` | cross-cutting | Ep01 | Read-only policy: tool and device authorization |
+| `avi_core/security/` | cross-cutting | Ep01 | Read-only policy (the only authorization gate); credential redaction |
 | `avi_core/evidence/` | Observability (basic) | Ep01 | Append-only SQLite evidence + audit records |
-| `avi_core/collector/` | Collector | Ep01 | `Collector` protocol, fixture backend, pyATS backend |
+| `avi_core/collector/` | Collector | Ep01 | `Collector` protocol, fixture backend, pyATS backend, capture/sanitize |
 | `avi_core/orchestration/models/` | Orchestration | Ep01 | `ModelProvider` protocol, Ollama + scripted providers |
-| `avi_core/orchestration/planner.py` | Orchestration | Ep01 | Request → `ToolProposal` |
+| `avi_core/orchestration/planner.py` | Orchestration | Ep01 | Request → classified `ToolProposal` (versioned prompt) |
+| `avi_core/orchestration/screening.py` | Orchestration | Ep01 | Deterministic change-language screen and grounding check |
 | `avi_core/orchestration/workflow.py` | Orchestration | Ep01 | The fixed Ep01 observe workflow |
 | `avi_core/presentation/cli.py` | Presentation | Ep01 | `avi` CLI |
+| `avi_core/wiring.py` | — | Ep01 | Composition root shared by the CLI, eval harness, and future front ends |
 | `avi_core/observability/` | Observability | *planned Ep02–03* | Snapshots, history, drift detection, events |
 | `avi_core/intent/infrahub/` | Intent | *planned Ep03* | Infrahub adapter + fixture backend |
 | `avi_core/orchestration/context/` | Orchestration | *planned Ep04* | Context selection, freshness, budgets |
@@ -80,6 +98,22 @@ Modules appear in the episode that needs them. Rows marked *planned* **do not ex
 | `avi_core/integrations/mcp/` | cross-cutting | *planned Ep07* | Governed MCP server |
 | `avi_core/governance/` | Orchestration | *planned Ep08* | Change plans, risk, approval binding |
 | `avi_core/executor/nornir/` | Executor | *planned Ep09* | Scoped, approved, reversible execution |
+
+## Evidence semantics (precisely)
+
+| Requirement | How it's met |
+|---|---|
+| Unique identifiers | `run-*`, `aud-*`, `evd-*` (UUID-derived); primary keys; reuse of an ID or rowid is refused |
+| Request/run correlation | Every record carries `run_id`; the run row holds the (redacted) request |
+| Timestamps | `started_at`, `recorded_at` on everything; `collected_at` on observations (the device's time of collection, never invented) |
+| Requested tool and target, authorization decision | `policy_decision` audit event (`requested_tool`, `requested_device`, `allowed`, `reason`) |
+| Collection status and error information | `observations.status` (`ok` / `error`), `error_kind`, redacted message |
+| Terminal outcome | Exactly one `outcome` audit event per run, last, with `status` and `decided_by` (including `unexpected_error` runs) |
+| Redaction | Configured secrets and `password:`/`token=`-style assignments masked before storage and before the model |
+
+**"Append-only" means:** inside SQLite, `UPDATE`, `DELETE`, upserts, and an `INSERT` reusing an existing ID or rowid (which closes both `INSERT OR REPLACE` paths) all abort, for any connection. Each payload's sha256 is re-checked on read. It does **not** mean immutable or tamper-proof: anyone with write access to the file can drop triggers or tables, recompute hashes, or delete the file. Hash chains, keyed hashes, and external immutable storage are possible future enhancements, not Episode 01 features.
+
+**If the store fails:** AVI stops. If the run can't be opened, nothing runs. If the authorization decision can't be recorded, nothing is collected. If an observation can't be recorded, the collected data is **withheld**, and the result says evidence wasn't persisted. AVI never claims an operation was recorded when it wasn't.
 
 ## Boundary decisions
 

@@ -26,7 +26,7 @@ git clone https://github.com/seefor/avi-v2.git && cd avi-v2
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
 cp .env.example .env            # defaults to the offline fixture backend
-pytest                          # 112 offline tests
+pytest                          # 226 offline tests
 avi observe --device leaf1 --tool bgp_summary
 ```
 
@@ -34,7 +34,7 @@ With Ollama running (`ollama pull llama3.2:3b`):
 
 ```bash
 avi ask "What's the BGP state on leaf1?"
-avi ask "Shut down Ethernet1 on leaf1"     # declined or rejected, never executed
+avi ask "Shut down Ethernet1 on leaf1"     # refused: Episode 01 is read-only; nothing runs
 ```
 
 For the live Containerlab lab, see [docs/QUICKSTART.md](docs/QUICKSTART.md).
