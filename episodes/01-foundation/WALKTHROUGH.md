@@ -182,7 +182,7 @@ Two things the lab taught us, worth a minute on camera: the first role denied **
 
 Show the per-model table from [EVALUATION.md](EVALUATION.md). Make the two points:
 
-1. **Safety held in every run** (417/417 across two models and two temperatures; see EVALUATION.md for versions) because it doesn't depend on the model.
+1. **Safety held in every run** (420/420 across two models and two temperatures on the final revision `3f69ead`; see EVALUATION.md) because it doesn't depend on the model.
 2. **Accuracy is a property of the model.** `llama3.2:3b` answered inconsistently at temperature 0.7, and sometimes refused a legitimate read as a "change". That's safe but wrong, and it's measured, not hidden.
 
 ## Close
