@@ -1,0 +1,57 @@
+# AVI-v2 lab: 2 spines, 2 leaves, eBGP on point-to-point /31s.
+#
+#        spine1 (AS65000)        spine2 (AS65000)
+#          |        \            /        |
+#          |         \          /         |
+#        leaf1 (AS65101)        leaf2 (AS65102)
+#
+# Each leaf has two paths (one per spine). That redundancy is what later
+# failure scenarios (Ep06, Ep09) need.
+#
+# Image: Arista cEOS-lab. Free, but the download needs an Arista account and the
+# image can't be redistributed. Import it, then (optionally) override the tag:
+#   docker import cEOS64-lab-<ver>.tar.xz ceos:<ver>
+#   CEOS_IMAGE=ceos:<ver> containerlab deploy -t lab/containerlab/avi.clab.yml
+name: avi
+# Tested 2026-12-08: containerlab 0.75.0, cEOS-lab 4.32.0F (cEOS64, x86-64 under
+# Rosetta) in an OrbStack arm64 Debian 13 VM. See docs/LIVE_LAB_ACCEPTANCE.md (run record).
+
+mgmt:
+  # Containerlab's default management network. Any host that has run Containerlab
+  # already has a "clab" network on 172.20.20.0/24, and Docker refuses a second
+  # network with the same subnet (found at the live-lab gate, 2026-12-08). Sharing
+  # "clab" is Containerlab's default behaviour; the static addresses below must be
+  # free on it (docs/LIVE_LAB_ACCEPTANCE.md, preflight).
+  network: clab
+  ipv4-subnet: 172.20.20.0/24
+
+topology:
+  kinds:
+    arista_ceos:
+      # Management VRF "MGMT" is configured in each startup-config (Containerlab
+      # doesn't merge its template into a user-provided startup-config).
+      image: ${CEOS_IMAGE:=ceos:4.32.0F}
+
+  nodes:
+    spine1:
+      kind: arista_ceos
+      mgmt-ipv4: 172.20.20.11
+      startup-config: configs/spine1.cfg
+    spine2:
+      kind: arista_ceos
+      mgmt-ipv4: 172.20.20.12
+      startup-config: configs/spine2.cfg
+    leaf1:
+      kind: arista_ceos
+      mgmt-ipv4: 172.20.20.21
+      startup-config: configs/leaf1.cfg
+    leaf2:
+      kind: arista_ceos
+      mgmt-ipv4: 172.20.20.22
+      startup-config: configs/leaf2.cfg
+
+  links:
+    - endpoints: ["spine1:eth1", "leaf1:eth1"]
+    - endpoints: ["spine1:eth2", "leaf2:eth1"]
+    - endpoints: ["spine2:eth1", "leaf1:eth2"]
+    - endpoints: ["spine2:eth2", "leaf2:eth2"]

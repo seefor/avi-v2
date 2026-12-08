@@ -1,0 +1,30 @@
+{
+  "_provenance": "captured",
+  "_source": "pyats-unicon",
+  "_eos_version": "4.32.0F-36401836.4320F (engineering build)",
+  "_command": "show version | json",
+  "_collected_at": "2026-12-08T12:52:19.309757+00:00",
+  "_sanitized": true,
+  "output": {
+    "mfgName": "Arista",
+    "modelName": "cEOSLab",
+    "hardwareRevision": "",
+    "serialNumber": "SANITIZED-SERIAL",
+    "systemMacAddress": "00:00:5e:00:53:00",
+    "hwMacAddress": "00:00:5e:00:53:00",
+    "configMacAddress": "00:00:5e:00:53:00",
+    "version": "4.32.0F-36401836.4320F (engineering build)",
+    "architecture": "x86_64",
+    "internalVersion": "4.32.0F-36401836.4320F",
+    "internalBuildId": "e97bbe15-478c-45d1-84fa-332db23aef84",
+    "imageFormatVersion": "1.0",
+    "imageOptimization": "None",
+    "cEosToolsVersion": "(unknown)",
+    "kernelVersion": "7.2.12-orbstack-00394-gbecdd6130068",
+    "bootupTimestamp": 1796733830.2221313,
+    "uptime": 498.71073484420776,
+    "memTotal": 16424480,
+    "memFree": 3730976,
+    "isIntlVersion": false
+  }
+}

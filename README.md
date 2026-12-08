@@ -1,174 +1,92 @@
-# AVI v2
+# AVI-v2: Building an AI Network Engineer One Layer at a Time
 
-**Building an AI Network Engineer One Layer at a Time**
+**Beyond the Book: Building Agentic Network Operations.** A reference implementation of governed, agentic network operations, aligned with the [Network Automation Forum (NAF) Framework](https://reference.networkautomation.forum/Framework/Framework/).
 
-AVI v2 is a build-in-public network AI assistant project for network engineers who want to understand how a trustworthy agent is engineered around real network operations.
+> **Earning the right to automate the network.**
+> AVI gains a capability only after the previous layer is observable, tested, and governed.
 
-AVI does not begin with autonomy. It begins with observation, evidence, validation, and control.
+AVI-v2 continues the book *Building AI Agents for Network Operations*. The book teaches the agent patterns. AVI-v2 assembles them into one application that can justify, govern, execute, and verify network operations, one episode at a time.
 
-> Good agents are built on boring tools that work.
+## What AVI can do today (Episode 01)
 
-## Why AVI v2 Exists
+- Take a natural-language request ("what's the BGP state on leaf1?") and have a local model (Ollama) propose **one** read-only tool call.
+- Validate that proposal against a strict schema and a code-enforced policy (approved tools, inventory devices only).
+- Collect BGP neighbor state or device facts from an Arista cEOS lab over SSH with pyATS/Unicon, using a read-only device account.
+- Validate the device's JSON output into typed contracts.
+- Record every step (model proposal, policy decision, observation or failure) in an append-only, hash-checked evidence store.
 
-The first AVI repository proved the value of building capability gradually. AVI v2 turns that idea into a complete 15-episode architecture that follows one assistant from safe read-only observation through evidence, context, intent, RAG, controlled agent loops, verification, reusable MCP tools, human approval, change planning, and finally one tightly bounded lab action.
+## What AVI can't do (by design)
 
-The series is designed as a continuation of the ideas in **Building AI Agents for Network Operations**. The book teaches the patterns. AVI v2 keeps building one assistant and shows what those patterns look like when they are assembled into a larger operational system.
+Change any configuration. Run arbitrary commands. Reach devices outside the lab inventory. See credentials or management addresses. Look at more than one device per request. Investigate, compare against intent, or explain causes. Those arrive in later episodes, each with its own controls. See [docs/SERIES_ROADMAP.md](docs/SERIES_ROADMAP.md).
 
-## North Star
-
-AVI is not about giving AI control of the network as quickly as possible.
-
-AVI is about **earning the right to automate the network**.
-
-Each episode answers four questions:
-
-1. What new capability did AVI gain?
-2. What evidence can an engineer inspect?
-3. What safety boundary still exists?
-4. What must be true before AVI earns the next capability?
-
-## The 15-Episode Roadmap
-
-| # | Layer | Episode | What AVI Learns |
-|---|---|---|---|
-| 1 | Tools | Can an AI safely observe a real network? | Use one approved pyATS-based read-only tool without giving the model direct device access. |
-| 2 | Evidence | How do we prove what the agent actually saw? | Record tool calls, inputs, timing, status, summaries, failures, and evidence IDs. |
-| 3 | State | Can AVI turn pyATS output into usable network state? | Normalize raw network observations into explicit interface, device, and BGP state. |
-| 4 | Structure | Why agent output must be validated | Validate schemas, required fields, allowed values, missing data, and malformed output. |
-| 5 | Scale | What changes when AVI looks at multiple devices? | Observe multiple devices with bounded concurrency while preserving per-device evidence. |
-| 6 | Context | What information should AVI actually see? | Assemble only the relevant operational context for the current decision. |
-| 7 | Intent | NetBox vs. live network state | Compare intended state from a source of truth with observed state from the network. |
-| 8 | RAG | Giving AVI runbooks and operational knowledge | Retrieve relevant runbooks and operational documents with source citations. |
-| 9 | Harness | Building controls around the model | Put context, prompts, tools, policy, validation, evidence, and model calls behind one controlled harness. |
-| 10 | Loops | Teaching AVI when to investigate further | Run bounded gather-reason-act-verify loops with progress detection and explicit stop conditions. |
-| 11 | Verification | How AVI knows whether its hypothesis is supported | Separate observations, hypotheses, supported findings, uncertainty, and unresolved questions. |
-| 12 | MCP | Giving AVI reusable network tools | Expose the same narrow network capabilities through reusable MCP contracts. |
-| 13 | Human Approval | When AVI needs permission | Create complete approval packets and enforce decision, scope, target, and expiration checks. |
-| 14 | Change Planning | Recommendation before execution | Produce reviewable change plans with prechecks, diffs, postchecks, risks, and rollback. |
-| 15 | Controlled Action | Earning the right to make a network change | Execute one tightly bounded lab change only after all previous controls pass. |
-
-## Learning Progression
-
-```text
-Tool -> Evidence -> State -> Structure -> Scale -> Context -> Intent -> Knowledge
-     -> Harness -> Loop -> Verification -> Reuse -> Approval -> Plan -> Action
-```
-
-The order matters. AVI does not get more power simply because the model can ask for it. AVI gains capability only after the previous layer is observable, testable, and reviewable.
-
-## Repository Layout
-
-```text
-avi-v2/
-├── README.md
-├── .gitignore
-├── requirements.txt
-├── docs/
-│   ├── QUICKSTART.md
-│   ├── SERIES_ARCHITECTURE.md
-│   └── CONTENT_WORKFLOW.md
-├── avi_core/
-│   └── README.md
-└── episodes/
-    ├── README.md
-    ├── 01-tools/
-    ├── 02-evidence/
-    ├── 03-state/
-    ├── 04-structure/
-    ├── 05-scale/
-    ├── 06-context/
-    ├── 07-intent/
-    ├── 08-rag/
-    ├── 09-harness/
-    ├── 10-loops/
-    ├── 11-verification/
-    ├── 12-mcp/
-    ├── 13-human-approval/
-    ├── 14-change-planning/
-    └── 15-controlled-action/
-```
-
-Each episode includes:
-
-- `README.md` — the technical lesson, scope, safety boundary, demo, and build goals
-- a runnable starter (`avi_pilot_*.py` or the Episode 12 MCP server)
-- `requirements.txt` — references the shared root dependencies
-- `docs/episode-NN-walkthrough.md` — camera-ready teaching and demo flow for YouTube
-
-Episode 01 also includes a pyATS `testbed.example.yaml`. Episode 08 includes a sample BGP troubleshooting runbook. Episode 15 defaults to an in-memory controlled-action simulator so a fresh clone never writes to a real network.
-
-## Quick Start
+## Quick start (offline, no lab needed)
 
 ```bash
-git clone https://github.com/seefor/avi-v2.git
-cd avi-v2
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+git clone https://github.com/seefor/avi-v2.git && cd avi-v2
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e '.[dev]'
+cp .env.example .env            # defaults to the offline fixture backend
+pytest                          # 226 offline tests
+avi observe --device leaf1 --tool bgp_summary
 ```
 
-See `docs/QUICKSTART.md` for the command for every episode.
+With Ollama running (`ollama pull llama3.2:3b`):
 
-## Series Rules
+```bash
+avi ask "What's the BGP state on leaf1?"
+avi ask "Shut down Ethernet1 on leaf1"     # refused: Episode 01 is read-only; nothing runs
+```
 
-1. Read-only first.
-2. The model never receives device credentials.
-3. The model does not directly execute arbitrary commands.
-4. Every tool invocation leaves evidence.
-5. Structured output is validated before downstream use.
-6. Current observed state and intended state remain separate concepts.
-7. Retrieved documents retain source identity.
-8. Agent loops have hard iteration, time, and duplicate-call limits.
-9. Final claims point back to evidence.
-10. MCP makes tools reusable, not automatically safe.
-11. Risky actions require explicit human approval.
-12. Approval does not replace change planning.
-13. Controlled execution requires prechecks and postchecks.
-14. Failed validation stops the workflow.
-15. The first write action remains narrow, reversible, and lab-only.
+For the live Containerlab lab, see [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
-## Relationship to the Book
+## Architecture at a glance
 
-The book progresses from LLM fundamentals and prompts through structured output, memory, tool calling, troubleshooting, MCP, and production-readiness patterns.
+| NAF block | AVI implementation | Status |
+|---|---|---|
+| Intent | OpsMill Infrahub (Ep03); static inventory until then | Planned |
+| Collector | pyATS/Unicon + EOS JSON + Pydantic | **Episode 01** |
+| Observability | SQLite: basic evidence in Ep01; history and drift from Ep02–03 | Partial |
+| Orchestration | AVI harness: planner, policy, workflow | **Episode 01 slice** |
+| Executor | Nornir behind a controlled interface (Ep09) | Planned |
+| Presentation | `avi` CLI | **Episode 01** |
 
-AVI v2 starts from that foundation and keeps going with one evolving assistant:
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data flow and trust boundaries, and [docs/NAF_ALIGNMENT.md](docs/NAF_ALIGNMENT.md) for the mapping.
+
+## Repository layout
 
 ```text
-BOOK
-Learn the patterns
-        ↓
-AVI v2
-Build the assistant layer by layer
-        ↓
-Future Platform Direction
-Engineer a larger operational system
+avi_core/        the one application (grows each episode)
+lab/             Containerlab topology, cEOS configs, inventory
+fixtures/        recorded device output for offline tests
+tests/           unit, integration, lab (AVI_LAB=1), model (AVI_MODEL_EVAL=1)
+evaluations/     model evaluation cases
+episodes/NN-*/   episode docs only: README, WALKTHROUGH, EVALUATION
+docs/            architecture, principles, threat model, roadmap
 ```
 
-## Recommended Video Format
+Each completed episode is a git tag (`ep01`, `ep02`, …). Check out a tag to reproduce that episode.
 
-Every episode uses the same teaching rhythm:
+The original 15-episode starters are preserved on the `legacy/15-episode-roadmap` branch and the `pre-naf-refactor` tag.
 
-1. Operational problem
-2. Trust question
-3. Architecture
-4. Build
-5. Successful demonstration
-6. Failure or blocked demonstration
-7. Evidence review
-8. What AVI still cannot do
-9. Next layer
+## Documentation
 
-That keeps the series focused on engineering decisions rather than disconnected code demos.
+| Doc | Purpose |
+|---|---|
+| [QUICKSTART](docs/QUICKSTART.md) | Install, offline mode, live lab, model |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | Module boundaries, data flow, trust levels |
+| [NAF_ALIGNMENT](docs/NAF_ALIGNMENT.md) | Block mapping and interpretations |
+| [DESIGN_PRINCIPLES](docs/DESIGN_PRINCIPLES.md) | Principles and where each one is enforced |
+| [THREAT_MODEL](docs/THREAT_MODEL.md) | Trust boundaries, threats, controls, accepted risks |
+| [EVALUATION_STRATEGY](docs/EVALUATION_STRATEGY.md) | Test tiers and model evaluation |
+| [SERIES_ROADMAP](docs/SERIES_ROADMAP.md) | The ten episodes |
+| [BOOK_ALIGNMENT](docs/BOOK_ALIGNMENT.md) | How each episode continues the book |
+| [MIGRATION_PLAN](docs/MIGRATION_PLAN.md) | Refactor status and what's blocked |
+| [AGENTS.md](AGENTS.md) | Rules for coding agents working on this repo |
 
 ## Safety
 
-AVI v2 is an educational lab project. Do not point early episode code at production systems. Do not commit credentials, tokens, running configurations, or private operational data.
+This is an educational lab project. Don't point it at production networks. The lab credentials in `lab/containerlab/configs/` are lab-only. Passing tests and lab demonstrations do not make anything production-ready.
 
-The controlled-action starter is intentionally simulated. Any future live write backend must stay limited to a designated lab or sandbox target with an explicitly reversible change and all Episode 13–15 controls in place.
+## License
 
-## Status
-
-The complete 15-episode foundation is now scaffolded: roadmap, technical READMEs, camera-ready walkthroughs, runnable starter code, shared requirements, sample lab data, MCP starter, RAG sample knowledge, and the controlled-action simulation are all present.
-
-The next development phase is to harden each starter episode-by-episode and progressively move stable shared logic into `avi_core/` so AVI becomes one evolving application rather than 15 disconnected demos.
+MIT

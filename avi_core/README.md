@@ -1,34 +1,17 @@
 # avi_core
 
-`avi_core` is the reusable application layer that grows across the AVI v2 series.
-
-Early episodes may keep code local so each concept is easy to see. As capabilities stabilize, shared logic should move here instead of being copied into later episodes.
-
-Planned modules:
+The single AVI application. Modules appear in the episode that needs them. See [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) for the full map, including planned modules that intentionally don't exist yet.
 
 ```text
 avi_core/
-├── agent.py
-├── configuration.py
-├── approvals/
-├── changes/
-├── context/
-├── evidence/
-├── execution/
-├── guardrails/
-├── intent/
-├── knowledge/
-├── loops/
-├── models/
-├── state/
-├── tools/
-└── verification/
+├── config.py              typed settings (env / .env)
+├── inventory.py           static lab inventory (replaced by Infrahub in Ep03)
+├── contracts/             Pydantic contracts: tools, BGP, facts, observations
+├── security/              ReadOnlyPolicy: the only path to an AuthorizedToolCall
+├── evidence/              append-only SQLite evidence + audit records
+├── collector/             NAF Collector: fixture backend, eos normalizers, pyats/
+├── orchestration/         NAF Orchestration: models/, planner, workflow
+└── presentation/          NAF Presentation: the avi CLI
 ```
 
-## Design Rule
-
-The language model is not the application. The application owns tool execution, evidence, context selection, validation, loop limits, verification, approval checks, and change controls.
-
-## Implementation Strategy
-
-Do not create abstractions before an episode needs them. Each module should appear when the series introduces the corresponding engineering problem, then later episodes should import and reuse it.
+Rule of thumb: if a module needs `pyats`, `unicon`, `nornir`, or `netmiko`, it belongs in `collector/` (read) or, from Ep09, `executor/` (write). Nowhere else.

@@ -61,7 +61,7 @@ Suggested structure:
 
 ## Repository Flow
 
-The repository is the implementation source. Videos should reference reproducible commands and files from the matching episode folder. Reusable logic should progressively move into `avi_core/` rather than being copied between episodes.
+The repository is the implementation source. Videos should reference reproducible commands at the matching episode tag (`ep01`, `ep02`, ...). All code lives in `avi_core/`; episode folders hold documentation only.
 
 ## Content Spine
 

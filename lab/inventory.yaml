@@ -1,0 +1,9 @@
+# AVI lab inventory: the devices AVI is allowed to observe.
+# Management addresses match lab/containerlab/avi.clab.yml.
+# No credentials here: they come from AVI_DEVICE_USERNAME / AVI_DEVICE_PASSWORD.
+# Episode 03 replaces this file with OpsMill Infrahub as the source of inventory.
+devices:
+  spine1: { host: 172.20.20.11, platform: eos, role: spine }
+  spine2: { host: 172.20.20.12, platform: eos, role: spine }
+  leaf1:  { host: 172.20.20.21, platform: eos, role: leaf }
+  leaf2:  { host: 172.20.20.22, platform: eos, role: leaf }

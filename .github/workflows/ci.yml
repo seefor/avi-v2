@@ -1,0 +1,51 @@
+# Offline CI: clean install, lint, security scan, offline tests (including the
+# architecture boundary tests). Live-lab tests (AVI_LAB=1) and real-model
+# evaluations (AVI_MODEL_EVAL=1) are deliberately NOT run here: they need a
+# Containerlab lab and an Ollama model, and they skip themselves without them.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install (clean, offline extras only)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e '.[dev]'
+      - name: Ruff
+        run: ruff check avi_core tests evaluations lab/scripts
+      - name: Bandit
+        run: bandit -q -r avi_core -ll
+      - name: Architecture boundary tests
+        run: pytest -q tests/unit/test_architecture.py
+      - name: Offline test suite
+        run: pytest -q
+
+  lab-extra-installs:
+    # Proves the live-lab dependencies (pyATS/Unicon) install and import on the
+    # recommended Python. Doesn't contact any device.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e '.[dev,lab]'
+      - run: python -c "from avi_core.collector.pyats import PyatsCollector; from pyats.topology import loader; import unicon; print('lab extra ok')"
