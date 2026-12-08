@@ -99,7 +99,7 @@ See [EVALUATION.md](EVALUATION.md): deterministic security tests (what the code 
 - Explain *why* a peer is down (Ep06).
 - Understand intent in general. The screen and grounding are deliberately simple heuristics: they refuse some harmless requests ("the *set* of peers") and can't catch every change phrased without change verbs. The policy is what keeps that safe. Sophisticated intent and claim verification are Ep06.
 - Prove its evidence wasn't tampered with by someone who controls the file.
-- Claim it has been verified against a live network. **It hasn't yet.**
+- Claim more than one live platform. It's verified against cEOS-lab 4.32.0F in one lab setup (2026-12-08); see the accepted limitations in [EVALUATION.md](EVALUATION.md).
 
 ## 12. Next episode
 

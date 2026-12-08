@@ -1,4 +1,5 @@
 import copy
+import json
 
 import pytest
 
@@ -7,7 +8,7 @@ from avi_core.contracts.bgp import BgpSummary
 from avi_core.contracts.facts import DeviceFacts
 from avi_core.contracts.observation import CollectionError
 from avi_core.contracts.tools import ToolName
-from tests.conftest import load_fixture_output
+from tests.conftest import CAPTURED_DIR, load_fixture_output
 
 
 def test_every_tool_has_a_read_only_show_json_command():
@@ -66,3 +67,31 @@ def test_non_object_output_fails_closed(text):
     with pytest.raises(CollectionError) as err:
         decode_json("leaf1", ToolName.BGP_SUMMARY, text)
     assert err.value.kind == "parse"
+
+
+def test_device_authorization_denial_is_reported_as_auth_not_parse():
+    """Verbatim cEOS-lab 4.32.0F output, captured 2026-12-08. Unicon returns it without raising."""
+    with pytest.raises(CollectionError) as err:
+        decode_json("leaf1", ToolName.BGP_SUMMARY, "% Authorization denied for command 'show ip bgp summary'")
+    assert err.value.kind == "auth"
+    assert "refused" in str(err.value)
+
+
+# --- captured live output (cEOS-lab 4.32.0F, 2026-12-08, docs/LIVE_LAB_ACCEPTANCE.md step 9) ---
+
+_CAPTURED = sorted(CAPTURED_DIR.glob("*/*.json"))
+
+
+def test_captured_fixture_set_is_complete():
+    assert len(_CAPTURED) == 8, "expected bgp_summary + device_facts for 4 devices"
+
+
+@pytest.mark.parametrize("path", _CAPTURED, ids=lambda p: f"{p.parent.name}/{p.stem}")
+def test_parser_accepts_real_eos_output(path):
+    doc = json.loads(path.read_text())
+    assert doc["_provenance"] == "captured" and doc["_sanitized"] is True
+    result = normalize(path.parent.name, ToolName(path.stem), doc["output"])
+    if isinstance(result, BgpSummary):
+        assert result.total_peers == 2 and result.established_peers == 2
+    else:
+        assert isinstance(result, DeviceFacts) and result.model == "cEOSLab"

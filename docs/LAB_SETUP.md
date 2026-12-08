@@ -2,15 +2,15 @@
 
 The network OS is **Arista cEOS-lab** (architectural decision; don't change it without review). This page lists what's required to run the 4-node lab on each supported platform, and what's verified.
 
-## Verification status (2026-12-06)
+## Verification status (updated 2026-12-08)
 
 | Item | Status |
 |---|---|
-| Lab deployed on any platform | **Not yet.** No live run has happened. |
-| Tested Containerlab version | **None.** Target: v0.83.0 (latest stable per GitHub releases, 2026-11-06/07) |
-| Tested cEOS version | **None.** Target: cEOS-lab 4.32.0F (`cEOS64-lab-4.32.0F.tar.xz`) |
+| Lab deployed | **Verified 2026-12-08** on path A (Apple Silicon M2 Pro, OrbStack 2.2.5 arm64 Debian 13 VM). Paths B and C: not run. |
+| Tested Containerlab version | **0.75.0** (passed). 0.83.0 is the latest release but hasn't been tested. |
+| Tested cEOS version | **cEOS-lab 4.32.0F** (`cEOS64-lab-4.32.0F.tar.xz`, x86-64 under Rosetta) |
 | Official ARM64 cEOS-lab image | **Unverified.** No arista.com page found that confirms one (see below) |
-| Python + pyATS/Unicon | Verified on macOS arm64, Python 3.11 / 3.12 / 3.13 / 3.14 (pyats 26.10, unicon 26.10) |
+| Python + pyATS/Unicon | Offline: macOS arm64, Python 3.11–3.14 (pyats/unicon 26.10). Live: Debian 13 arm64 VM, Python 3.13.5, pyats/unicon 26.11 |
 
 Update this table and the header of `lab/containerlab/avi.clab.yml` with the exact versions that pass [LIVE_LAB_ACCEPTANCE.md](LIVE_LAB_ACCEPTANCE.md).
 
@@ -38,6 +38,13 @@ Update this table and the header of `lab/containerlab/avi.clab.yml` with the exa
    - If a verified ARM64 cEOS-lab image exists for your account, prefer it.
    - Otherwise use the x86-64 `cEOS64-lab` image under Rosetta. Containerlab documents this as working, with a performance penalty. With 4 nodes, watch for BGP sessions that take a long time to establish.
 4. Clone this repo inside the VM (or share the folder) and follow path B from step 3.
+
+What the 2026-12-08 run needed on top of this (path A):
+
+- **Run AVI inside the VM.** macOS can't reach the lab's Docker network (`172.20.20.0/24` lives inside the VM). Debian needs `sudo apt-get install python3-venv python3-dev build-essential`; then create a venv **outside** the repo (for example `~/avi-venv`) and `pip install -e '.[dev,lab]'` from the shared `/Users/...` path.
+- **Model from the VM:** `AVI_OLLAMA_URL=http://host.orb.internal:11434` reaches Ollama on the Mac.
+- **`docker import` labels the x86-64 image `arm64`.** That's the host arch stamp, not the binaries (`show version | json` reports `architecture: x86_64`). Rosetta must be enabled in OrbStack (`orbctl config show | grep rosetta`).
+- **After every redeploy, clear the old SSH host keys** (see LIVE_LAB_ACCEPTANCE.md step 13).
 
 Known caveat (Containerlab docs): MD5-authenticated BGP can stay in `Active` on OrbStack VMs. This lab doesn't use MD5.
 
@@ -69,9 +76,9 @@ avi observe --device leaf1 --tool bgp_summary
 
 Every result is labelled `fixture:synthetic` and "NOT a live device observation". Use it for development, CI, and recording the non-network parts of an episode. Never present it as live.
 
-## Resource planning (estimate, not measured)
+## Resource planning
 
-No official per-node figure exists. Plan for roughly 1–1.5 GB RAM per cEOS node (4 nodes ≈ 4–6 GB) plus Docker overhead, plus Ollama (`llama3.2:3b` ≈ 2 GB on disk; `qwen2.5:14b` ≈ 9 GB). **This is an estimate; measure it at the lab gate and record the real numbers here.**
+No official per-node figure exists. **Measured 2026-12-08 (x86-64 cEOS 4.32.0F under Rosetta, OrbStack):** ≈ 2.7 GB RAM per node, ≈ 10.7 GB for the 4 nodes (VM memory used went from 1.0 to 12.6 GB); ~120–150 % CPU per node while converging; deploy 54 s, all 8 BGP sessions up 70–78 s after deploy start. Native x86-64 Linux will probably need less; not measured. Add Ollama on top (`llama3.2:3b` ≈ 2 GB on disk; `qwen2.5:14b` ≈ 9 GB). On a 32 GB Mac, tear the lab down before running the larger model.
 
 ## Licensing summary
 

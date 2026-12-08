@@ -1,0 +1,47 @@
+{
+  "_provenance": "captured",
+  "_source": "pyats-unicon",
+  "_eos_version": "4.32.0F-36401836.4320F (engineering build)",
+  "_command": "show ip bgp summary | json",
+  "_collected_at": "2026-12-08T12:51:29.434581+00:00",
+  "_sanitized": true,
+  "output": {
+    "vrfs": {
+      "default": {
+        "vrf": "default",
+        "routerId": "10.255.1.1",
+        "asn": "65101",
+        "peers": {
+          "10.0.1.0": {
+            "description": "spine1",
+            "version": 4,
+            "msgReceived": 13,
+            "msgSent": 13,
+            "inMsgQueue": 0,
+            "outMsgQueue": 0,
+            "asn": "65000",
+            "prefixAccepted": 2,
+            "prefixReceived": 2,
+            "upDownTime": 1796733889.515002,
+            "underMaintenance": false,
+            "peerState": "Established"
+          },
+          "10.0.2.0": {
+            "description": "spine2",
+            "version": 4,
+            "msgReceived": 13,
+            "msgSent": 14,
+            "inMsgQueue": 0,
+            "outMsgQueue": 0,
+            "asn": "65000",
+            "prefixAccepted": 2,
+            "prefixReceived": 2,
+            "upDownTime": 1796733891.059587,
+            "underMaintenance": false,
+            "peerState": "Established"
+          }
+        }
+      }
+    }
+  }
+}

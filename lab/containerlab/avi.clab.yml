@@ -13,11 +13,16 @@
 #   docker import cEOS64-lab-<ver>.tar.xz ceos:<ver>
 #   CEOS_IMAGE=ceos:<ver> containerlab deploy -t lab/containerlab/avi.clab.yml
 name: avi
-# Tested versions: NONE YET. Target: containerlab v0.83.0, cEOS-lab 4.32.0F (cEOS64).
-# See docs/LIVE_LAB_ACCEPTANCE.md. Update this line with the versions that pass.
+# Tested 2026-12-08: containerlab 0.75.0, cEOS-lab 4.32.0F (cEOS64, x86-64 under
+# Rosetta) in an OrbStack arm64 Debian 13 VM. See docs/LIVE_LAB_ACCEPTANCE.md (run record).
 
 mgmt:
-  network: avi-mgmt
+  # Containerlab's default management network. Any host that has run Containerlab
+  # already has a "clab" network on 172.20.20.0/24, and Docker refuses a second
+  # network with the same subnet (found at the live-lab gate, 2026-12-08). Sharing
+  # "clab" is Containerlab's default behaviour; the static addresses below must be
+  # free on it (docs/LIVE_LAB_ACCEPTANCE.md, preflight).
+  network: clab
   ipv4-subnet: 172.20.20.0/24
 
 topology:

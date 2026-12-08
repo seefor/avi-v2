@@ -53,14 +53,14 @@ AVI_MODEL_EVAL=1 pytest -m model -s
 ### Prerequisites
 
 - Docker
-- [Containerlab](https://containerlab.dev/install/). On macOS, Containerlab runs inside a Linux VM (for example OrbStack or Docker Desktop); follow the Containerlab macOS instructions.
+- [Containerlab](https://containerlab.dev/install/). On macOS, Containerlab runs **inside a Linux VM** (OrbStack arm64 VM is the verified path); Docker Desktop alone isn't enough. See [LAB_SETUP.md](LAB_SETUP.md).
 - The Arista **cEOS-lab** image. It's free, but you need an Arista account to download it, and the image can't be redistributed. Download it from arista.com, then:
 
 ```bash
 docker import cEOS-lab-<version>.tar.xz ceos:<version>
 ```
 
-On Apple Silicon you need an arm64 cEOS image. **This hasn't been verified for this repo yet**; see [MIGRATION_PLAN.md](MIGRATION_PLAN.md).
+On Apple Silicon, the x86-64 `cEOS64-lab-4.32.0F` image runs under Rosetta in an OrbStack arm64 VM (verified 2026-12-08, about 2.7 GB RAM per node). Run AVI inside that VM too; details in [LAB_SETUP.md](LAB_SETUP.md) path A.
 
 ### Deploy
 
@@ -71,7 +71,7 @@ CEOS_IMAGE=ceos:<version> sudo -E containerlab deploy -t avi.clab.yml
 cd ../..
 ```
 
-Four nodes (`spine1`, `spine2`, `leaf1`, `leaf2`) come up on `172.20.20.0/24`, matching `lab/inventory.yaml`.
+Four nodes (`spine1`, `spine2`, `leaf1`, `leaf2`) come up on Containerlab's default `clab` network (`172.20.20.0/24`), matching `lab/inventory.yaml`. All 8 BGP sessions take about 75 s. After a redeploy, clear old SSH host keys: `for ip in 172.20.20.{11,12,21,22}; do ssh-keygen -R $ip; done`.
 
 ### Point AVI at the lab
 

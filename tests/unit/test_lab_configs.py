@@ -1,7 +1,8 @@
 """Keep the device-side read-only role in sync with what AVI actually sends.
 
 This checks the startup-configs statically. Whether EOS enforces the role as
-written is verified only on a live node (docs/LIVE_LAB_ACCEPTANCE.md, step 7).
+written was verified on cEOS-lab 4.32.0F on 2026-12-08 (docs/LIVE_LAB_ACCEPTANCE.md,
+step 7); this test models the two behaviours observed there.
 """
 
 import re
@@ -22,8 +23,13 @@ def _exec_rules(text: str) -> list[tuple[str, re.Pattern]]:
 
 
 def _decision(rules, command: str) -> str:
+    # EOS authorizes the command without its output modifier ("show version | json"
+    # is checked as "show version"); observed on cEOS-lab 4.32.0F, 2026-12-08.
+    authorized = command.split("|", 1)[0].strip()
+    # Rules are regex PREFIX matches (observed: "show version" permitted
+    # "show version detail"), hence re.match, not fullmatch.
     for action, pattern in rules:  # EOS evaluates rules in sequence order; first match wins
-        if pattern.fullmatch(command):
+        if pattern.match(authorized):
             return action
     return "deny"
 
@@ -43,5 +49,6 @@ def test_role_permits_exactly_what_avi_sends(config):
         assert _decision(rules, command) == "permit", command
     for command in ["configure", "configure terminal", "show running-config", "bash", "reload",
                     "copy running-config startup-config", "write memory", "clear ip bgp *",
-                    "show ip bgp summary | json ; configure"]:
+                    "show running-config | json",
+                    "show version detail", "show ip bgp summary vrf all", "show ip bgp neighbors"]:
         assert _decision(rules, command) == "deny", command

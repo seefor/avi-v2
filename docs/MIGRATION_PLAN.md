@@ -64,14 +64,14 @@ All approved in architectural review, 2026-12-06.
 | Request classification + deterministic screen + grounding | ✅ | ✅ | ✅ real models, 2026-12-06 (see EVALUATION.md) | Sophisticated intent verification: Ep06 |
 | Read-only policy (only allow-gate) | ✅ | ✅ | ✅ 0 unauthorized collections across all real-model runs | |
 | Planner + Ollama provider | ✅ | ✅ (scripted) | ✅ `llama3.2:3b`, `qwen2.5:14b`, Ollama 0.40.16 | |
-| Redaction | ✅ | ✅ | — | |
+| Redaction | ✅ | ✅ | ✅ live: 0 password occurrences in evidence DB or Unicon logs, 2026-12-08 | Unicon `/tmp` logs are world-readable (limitation) |
 | Fixture collector | ✅ | ✅ | n/a | |
-| pyATS/Unicon EOS collector | ✅ | ✅ (fake device) | ❌ | **Blocked:** live lab |
-| EOS JSON normalizers | ✅ | ✅ synthetic fixtures | ❌ | **Blocked:** no captured output |
-| Evidence store (append-only semantics, outcome, failure handling) | ✅ | ✅ | — | Hash chain / HMAC / WORM: future |
+| pyATS/Unicon EOS collector | ✅ | ✅ (fake device) | ✅ cEOS-lab 4.32.0F, 2026-12-08 (lab suite 7/7) | |
+| EOS JSON normalizers | ✅ | ✅ synthetic + captured fixtures | ✅ 8 captured cEOS responses, 2026-12-08; no shape differences | |
+| Evidence store (append-only semantics, outcome, failure handling) | ✅ | ✅ | ✅ live runs incl. unreachable and wrong-password, 2026-12-08 | Hash chain / HMAC / WORM: future |
 | CLI | ✅ | ✅ | ✅ manual runs, fixture backend + real model | |
-| Containerlab topology + configs + `avi-readonly` role | ✅ written | ✅ static (`test_lab_configs.py`) | ❌ | **Blocked:** never deployed |
-| Install, Python 3.11 / 3.12 (+lab extra) / 3.13 / 3.14 | ✅ | ✅ | ✅ macOS arm64, clean installs, 2026-12-06 | Linux x86: CI (not yet run) |
+| Containerlab topology + configs + `avi-readonly` role | ✅ | ✅ static (`test_lab_configs.py`, models observed EOS matching) | ✅ Containerlab 0.75.0 + cEOS 4.32.0F, OrbStack arm64 VM, 2026-12-08; device denies config | x86 Linux / remote host: not run |
+| Install, Python 3.11 / 3.12 (+lab extra) / 3.13 / 3.14 | ✅ | ✅ | ✅ macOS arm64, clean installs, 2026-12-06; Linux arm64 (Debian 13, Py 3.13.5, lab extra), 2026-12-08 | Linux x86: CI (not yet run) |
 | GitHub Actions CI | ✅ written | YAML parses | ❌ **never run** (branch not pushed); `actionlint` not run | Runs on first push |
 
 ## Live-lab gate (to unblock Ep01)

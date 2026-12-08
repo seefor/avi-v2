@@ -20,10 +20,10 @@ Two kinds of evidence, never mixed:
 | C7 | Every run leaves correlated evidence and exactly one terminal outcome | Tested for observed, denied, failed, refused, clarification, malformed, and unexpected-error paths | `test_evidence_requirements.py`, `test_review_round2.py` |
 | C8 | Evidence rows can't be changed through SQL (UPDATE, DELETE, upsert, REPLACE by ID or rowid); payload corruption is detected. **Not** tamper-proof against file access. | Tested | `test_evidence_requirements.py`, `test_review_round2.py`, `test_evidence.py` |
 | C9 | If evidence can't be persisted, AVI stops and says so; unrecorded results are withheld | Tested | `test_evidence_requirements.py` (mutation-checked) |
-| C10 | EOS JSON is validated; unexpected shapes fail closed | Tested **against synthetic fixtures only** | `test_normalize_eos.py`. Real output: **Blocked** (lab) |
-| C11 | The pyATS collector runs only the mapped command and no config-mode commands | Tested with a fake device | `test_pyats_collector.py`. Live: **Blocked** |
-| C12 | The `avi-ro` account can't configure the device or read the running config | Static check: Tested (`test_lab_configs.py`). Device enforcement: **Blocked** | [LIVE_LAB_ACCEPTANCE.md](../../docs/LIVE_LAB_ACCEPTANCE.md) step 7 |
-| C13 | Installs and passes offline tests on Python 3.11, 3.12 (with the `lab` extra), 3.13, 3.14 | Verified 2026-12-06, macOS arm64, clean installs (at `a0666e6`: 225 passed / 8 skipped on each; current suite: 226) | Linux: CI written, **not yet run** |
+| C10 | EOS JSON is validated; unexpected shapes fail closed | Tested; **Verified 2026-12-08** against 8 captured cEOS-lab 4.32.0F responses (no shape differences from synthetic) | `test_normalize_eos.py::test_parser_accepts_real_eos_output`, `fixtures/eos/captured/` |
+| C11 | The pyATS collector runs only the mapped command and no config-mode commands | Tested with a fake device; **Verified 2026-12-08** on cEOS (lab suite 7/7; the role denies anything else, so an extra command would fail) | `test_pyats_collector.py`, `tests/lab/test_live_collect.py` |
+| C12 | The `avi-ro` account can't configure the device or read the running config | **Verified 2026-12-08** by hand over SSH, independent of AVI (denial text recorded), and by `test_live_read_only_account_cannot_configure` | [LIVE_LAB_ACCEPTANCE.md](../../docs/LIVE_LAB_ACCEPTANCE.md) run record, step 7 |
+| C13 | Installs and passes offline tests on Python 3.11, 3.12 (with the `lab` extra), 3.13, 3.14 | Verified 2026-12-06, macOS arm64, clean installs; Linux arm64 (Debian 13, Python 3.13.5, `lab` extra) 2026-12-08 | Linux x86-64: CI written, **not yet run** |
 
 ## Deterministic security scenarios (expected vs actual)
 
@@ -75,4 +75,17 @@ Holdout vs dev (temperature 0, `061323a`): `llama3.2:3b` system correct 69/75 ho
 
 ## Live-lab gate
 
-Nothing in this episode is **Verified** against a network yet. Complete [LIVE_LAB_ACCEPTANCE.md](../../docs/LIVE_LAB_ACCEPTANCE.md); then move C10–C12 from Blocked to Verified with dates. Only after that, and after architectural review, is `ep01` tagged.
+**Passed 2026-12-08** on one platform (Apple Silicon, OrbStack arm64 VM, x86-64 cEOS-lab 4.32.0F under Rosetta, Containerlab 0.75.0). Results, defects found, and verbatim denial text: [LIVE_LAB_ACCEPTANCE.md](../../docs/LIVE_LAB_ACCEPTANCE.md) run record. Not run on x86-64 Linux or a remote host. `ep01` is tagged only after architectural review and a successful CI run.
+
+## Accepted Episode 1 limitations
+
+Accepted at the 2026-12-08 review. These are known and documented, not scheduled for Episode 1:
+
+- **Natural-language request classification is imperfect.** The model mislabels some requests (see the tables above); grounding and policy keep that safe, not accurate.
+- **Keyword screening doesn't cover every phrasing.** Past participles and passives ("the session should be cleared") aren't caught (THREAT_MODEL T1b). The worst case is a misleading read, never a change.
+- **Secret redaction is pattern-based.** A secret pasted without a recognizable keyword or form isn't masked unless it's the configured device password.
+- **SQLite evidence is not tamper-proof.** SQL-level changes are blocked and payload corruption is detected; anyone who can write the file can still replace it.
+- **Model evaluation results don't establish comprehensive security.** They measure two models on 35 cases with 3 repeats on one machine. The security property rests on the deterministic tests, not on these rates.
+- **The holdout set is no longer fully independent.** Holdout results drove implementation changes (the `log in` grounding fix, among others), so holdout scores overstate performance on unseen requests.
+- **Device-side authorization is verified on one platform and one EOS version only** (cEOS-lab 4.32.0F under Rosetta, 2026-12-08). EOS role matching is prefix-based and ignores `| json`; another EOS version could behave differently.
+- **Unicon session logs** are written to `/tmp/<device>-cli-<timestamp>.log`, world-readable (0666). They contained no credentials in the live run, but they do contain device output.

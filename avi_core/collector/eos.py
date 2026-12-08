@@ -91,8 +91,19 @@ _PARSERS: dict[ToolName, Callable[[str, dict[str, Any]], BgpSummary | DeviceFact
 }
 
 
+# Verbatim prefix of the EOS role-authorization refusal (cEOS-lab 4.32.0F, 2026-12-08).
+EOS_AUTHORIZATION_DENIED = "% Authorization denied for command"
+
+
 def decode_json(device: str, tool: ToolName, text: str) -> dict[str, Any]:
-    """Decode device output as a JSON object, or raise a parse ``CollectionError``."""
+    """Decode device output as a JSON object, or raise a parse ``CollectionError``.
+
+    Unicon returns an EOS authorization denial as ordinary output (no exception),
+    so it is recognised here and reported as ``auth``, not as a parse error.
+    """
+    first_line = text.strip().splitlines()[0] if text.strip() else ""
+    if first_line.startswith(EOS_AUTHORIZATION_DENIED):
+        raise CollectionError("auth", device, tool.value, f"device refused the command: {first_line[:120]}")
     try:
         doc = json.loads(text)
     except json.JSONDecodeError as exc:
