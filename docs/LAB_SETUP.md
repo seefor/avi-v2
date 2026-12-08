@@ -32,7 +32,7 @@ Update this table and the header of `lab/containerlab/avi.clab.yml` with the exa
 
 ### A. Apple Silicon Mac (arm64 Linux VM)
 
-1. Install OrbStack and create an **arm64** Ubuntu VM (or use the Containerlab devcontainer).
+1. Install OrbStack and create an **arm64** Linux VM (tested: Debian 13; Ubuntu and the Containerlab devcontainer are untested here).
 2. Inside the VM: `bash -c "$(curl -sL https://get.containerlab.dev)"`, then check `containerlab version`.
 3. Download cEOS-lab from arista.com (account required) and `docker import` it **inside the VM**.
    - If a verified ARM64 cEOS-lab image exists for your account, prefer it.
@@ -78,7 +78,43 @@ Every result is labelled `fixture:synthetic` and "NOT a live device observation"
 
 ## Resource planning
 
-No official per-node figure exists. **Measured 2026-12-08 (x86-64 cEOS 4.32.0F under Rosetta, OrbStack):** ≈ 2.7 GB RAM per node, ≈ 10.7 GB for the 4 nodes (VM memory used went from 1.0 to 12.6 GB); ~120–150 % CPU per node while converging; deploy 54 s, all 8 BGP sessions up 70–78 s after deploy start. Native x86-64 Linux will probably need less; not measured. Add Ollama on top (`llama3.2:3b` ≈ 2 GB on disk; `qwen2.5:14b` ≈ 9 GB). On a 32 GB Mac, tear the lab down before running the larger model.
+No official per-node figure from Arista exists. Everything below is labelled **measured** (one run, one setup) or **estimate**.
+
+**Measured, 2026-12-08** (x86-64 cEOS-lab 4.32.0F under Rosetta, Containerlab 0.75.0, OrbStack 2.2.5):
+
+| | Value |
+|---|---|
+| Tested host | Apple Silicon M2 Pro, 32 GB RAM, macOS 27.2.1 |
+| Tested Linux VM | OrbStack arm64 Debian 13, 16 GB RAM, 12 vCPU |
+| RAM per cEOS node | ≈ 2.7 GiB (`docker stats`: 2.66–2.70 GiB) |
+| RAM, 4 nodes | ≈ 10.7 GiB (sum of `docker stats`); VM "used" memory rose from 1.0 to 12.6 GB |
+| CPU while converging | ~120–150 % per node |
+| Deploy / all 8 BGP sessions up | 54 s / 70–78 s after deploy start (3 deploys) |
+
+**Estimates (not measured):** native x86-64 Linux without Rosetta probably needs less RAM per node. Ollama runs on top: `llama3.2:3b` ≈ 2 GB on disk, `qwen2.5:14b` ≈ 9 GB. On the tested 32 GB Mac, the lab and `qwen2.5:14b` weren't run at the same time; tear the lab down first.
+
+**Untested (no compatibility claimed):** x86-64 Linux (path B), a remote host (path C), Containerlab versions other than 0.75.0 (including the current 0.83.0), cEOS versions other than 4.32.0F (including native `cEOSarm` images), VMs smaller than 16 GB, Docker Desktop's VM, Lima, Colima, and UTM.
+
+## Device SSH host keys
+
+Every `containerlab deploy` creates **new** SSH host keys on the cEOS nodes, while their management addresses stay the same. Unicon uses the system `ssh`, which checks `~/.ssh/known_hosts`. After a redeploy you'll see `Host key verification failed` and a `collection_error`: AVI fails closed, which is the intended behaviour for a key that changed without explanation.
+
+For this lab the change is expected, so remove only the lab's four entries:
+
+```bash
+for ip in 172.20.20.11 172.20.20.12 172.20.20.21 172.20.20.22; do ssh-keygen -R "$ip"; done
+```
+
+`ssh-keygen -R` removes only entries for the named host (hashed entries included) and keeps a backup in `~/.ssh/known_hosts.old`; verified 2026-12-08 that unrelated entries, including another `172.20.20.x` host, survive. Don't delete `known_hosts`, and don't disable host-key checking for these addresses. The first connection after the reset trusts the new key on first use. Containerlab's own `/etc/ssh/ssh_config.d/clab-avi.conf` disables checking only for the `clab-avi-*` **names**; AVI connects by address and isn't affected by it.
+
+## Session logs (Unicon)
+
+Unicon writes one log per device connection and creates it world-readable (0666) whatever the umask, by default in `/tmp` (observed with unicon 26.11). AVI sends these logs to `AVI_SESSION_LOG_DIR` (default `.avi/session-logs/`, gitignored), sets that directory to **0700** and each file to **0600**, including after a failed connect.
+
+- **Content:** the commands AVI sent and the device output. No credentials (verified 2026-12-08 with the real and a wrong password: 0 occurrences).
+- **Access:** only the account that runs AVI. Verified: another local user (`nobody`) gets `Permission denied` on the directory.
+- **Retention:** nothing deletes them. One file per connection (`<device>-<UTC timestamp>.log`, ~2–3 KB). Clean up when you're done: `rm -rf .avi/session-logs` (they aren't evidence; the evidence DB is).
+- Tests or scripts that open their own pyATS session must pass `logfile=` themselves; otherwise Unicon falls back to `/tmp`.
 
 ## Licensing summary
 

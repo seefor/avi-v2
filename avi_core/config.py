@@ -28,6 +28,8 @@ class Settings(BaseSettings):
 
     inventory_path: Path = Path("lab/inventory.yaml")
     evidence_db: Path = Path(".avi/evidence.db")
+    # Unicon session logs (device output, no credentials). Created 0700; files 0600.
+    session_log_dir: Path = Path(".avi/session-logs")
     fixtures_dir: Path = Path("fixtures/eos/synthetic")
 
     collector_backend: Literal["pyats", "fixture"] = "pyats"

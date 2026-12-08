@@ -14,13 +14,22 @@ Read-only controls, in depth:
 
 The testbed is built in memory from the inventory plus env credentials; no
 credentials file is written to disk.
+
+Unicon writes one session log per connection and creates it world-readable
+(0666, whatever the umask; observed with unicon 26.11). By default it goes to
+``/tmp``. The collector sends it to ``session_log_dir`` instead, a directory it
+keeps at 0700, and narrows each file to 0600. The logs hold device output, not
+credentials. Nothing deletes them: retention is the operator's job
+(docs/LAB_SETUP.md).
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from pydantic import SecretStr
@@ -34,6 +43,12 @@ from avi_core.security.redaction import Redactor
 TestbedLoader = Callable[[dict[str, Any]], Any]
 
 READ_ONLY_EXEC_COMMANDS = ["terminal length 0", "terminal width 32767"]
+
+
+def _restrict(logfile: Path) -> None:
+    """Narrow Unicon's 0666 log file to 0600 (the 0700 directory is the main control)."""
+    if logfile.exists():
+        os.chmod(logfile, 0o600)
 
 
 def _default_loader(testbed: dict[str, Any]) -> Any:
@@ -63,19 +78,22 @@ class PyatsCollector:
 
     source = "pyats-unicon"
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - injected dependencies, keyword-only where optional
         self,
         inventory: Inventory,
         username: str,
         password: SecretStr,
         timeout_s: int,
         testbed_loader: TestbedLoader | None = None,
+        *,
+        session_log_dir: Path,
     ) -> None:
         self._inventory = inventory
         self._username = username
         self._password = password
         self._timeout_s = timeout_s
         self._load = testbed_loader or _default_loader
+        self._session_log_dir = session_log_dir
 
     def collect(self, call: AuthorizedToolCall) -> CollectedData:
         """Run the tool's fixed command on the device and normalize the JSON result."""
@@ -97,12 +115,15 @@ class PyatsCollector:
 
     def _execute(self, inventory_device: Device, command: str, call: AuthorizedToolCall) -> str:
         pyats_device = None
+        logfile: Path | None = None
         try:
             # Loading is inside the try: the testbed dict holds the password, so any
             # loader error must go through redaction like every other failure.
             testbed = self._load(self._testbed(inventory_device))
             pyats_device = testbed.devices[inventory_device.name]
+            logfile = self._new_session_log(inventory_device.name)
             pyats_device.connect(
+                logfile=str(logfile),
                 via="cli",
                 log_stdout=False,
                 learn_hostname=False,
@@ -117,6 +138,14 @@ class PyatsCollector:
             ) from None
         finally:
             self._disconnect(pyats_device)
+            if logfile is not None:  # also after a failed connect: Unicon has already created it
+                _restrict(logfile)
+
+    def _new_session_log(self, device: str) -> Path:
+        """Path for this connection's Unicon log, inside a private (0700) directory."""
+        self._session_log_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(self._session_log_dir, 0o700)  # mkdir's mode is masked, and the dir may pre-exist
+        return self._session_log_dir / f"{device}-{datetime.now(UTC):%Y%m%dT%H%M%S%f}.log"
 
     @staticmethod
     def _disconnect(pyats_device: Any) -> None:

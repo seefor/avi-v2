@@ -64,7 +64,7 @@ All approved in architectural review, 2026-12-06.
 | Request classification + deterministic screen + grounding | ✅ | ✅ | ✅ real models, 2026-12-06 (see EVALUATION.md) | Sophisticated intent verification: Ep06 |
 | Read-only policy (only allow-gate) | ✅ | ✅ | ✅ 0 unauthorized collections across all real-model runs | |
 | Planner + Ollama provider | ✅ | ✅ (scripted) | ✅ `llama3.2:3b`, `qwen2.5:14b`, Ollama 0.40.16 | |
-| Redaction | ✅ | ✅ | ✅ live: 0 password occurrences in evidence DB or Unicon logs, 2026-12-08 | Unicon `/tmp` logs are world-readable (limitation) |
+| Redaction | ✅ | ✅ | ✅ live: 0 password occurrences in evidence DB or Unicon logs, 2026-12-08 | Unicon session logs: private dir (0700/0600), manual retention |
 | Fixture collector | ✅ | ✅ | n/a | |
 | pyATS/Unicon EOS collector | ✅ | ✅ (fake device) | ✅ cEOS-lab 4.32.0F, 2026-12-08 (lab suite 7/7) | |
 | EOS JSON normalizers | ✅ | ✅ synthetic + captured fixtures | ✅ 8 captured cEOS responses, 2026-12-08; no shape differences | |

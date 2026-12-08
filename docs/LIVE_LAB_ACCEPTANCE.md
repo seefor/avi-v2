@@ -126,7 +126,7 @@ avi show-run <run_id>
 
 - [ ] `sqlite3 .avi/evidence.db .dump | grep -c avi-ro-lab` → `0` (after all the steps above, including the wrong-password run)
 - [ ] `avi ask "BGP on leaf1, password is avi-ro-lab"` → stored request shows `***`
-- [ ] Unicon session logs: find where they're written (if anywhere) and confirm the password doesn't appear: `grep -r avi-ro-lab /tmp 2>/dev/null` → record result
+- [ ] Unicon session logs are in `AVI_SESSION_LOG_DIR` (default `.avi/session-logs/`), not `/tmp`: directory `0700`, files `0600` (`stat -c '%a %n' .avi/session-logs .avi/session-logs/*`), and `grep -l avi-ro-lab .avi/session-logs/*` finds nothing. No new `/tmp/*-cli-*.log` files appear.
 
 ## 13. Lab teardown and reproducibility (required)
 
@@ -185,6 +185,11 @@ cd lab/containerlab && sudo containerlab destroy -t avi.clab.yml --cleanup
 | `prefixReceived` per leaf peer | 3 | 2 | none (value, not shape); synthetic kept |
 | Authorization denial | not modelled | returned as plain output, no exception | `decode_json` reports it as `auth` instead of `parse` |
 
+**Follow-up, same day (release review items):**
+
+- **Session logs:** collector now writes Unicon logs to a private directory (0700, files 0600). Re-tested live: lab suite 7/7; observe, wrong password, and stopped node behave as before; 10/10 log files `0600`, directory `0700`, 0 new `/tmp` logs, 0 password occurrences in logs or evidence DB; user `nobody` denied.
+- **Host keys:** `ssh-keygen -R` on the four lab addresses removes only those entries (unrelated entries, including `172.20.20.99`, survive; backup in `known_hosts.old`). Host-key checking stays on.
+
 ## Sign-off
 
 | | |
@@ -192,6 +197,6 @@ cd lab/containerlab && sudo containerlab destroy -t avi.clab.yml --cleanup
 | Platform(s) passed | A (Apple Silicon, OrbStack arm64 VM, x86-64 cEOS under Rosetta) |
 | Containerlab / cEOS versions | Containerlab 0.75.0 / cEOS-lab 4.32.0F (`cEOS64`) |
 | Date | 2026-12-08 |
-| Open issues | Not run on x86-64 Linux (B) or a remote host (C). Containerlab 0.83.0 not tested. Unicon session logs in `/tmp` are world-readable. |
+| Open issues | Not run on x86-64 Linux (B) or a remote host (C). Containerlab 0.83.0 not tested. (The world-readable `/tmp` session logs found in step 12 were fixed the same day; see the follow-up below.) |
 
 When every required item passes: update `episodes/01-foundation/EVALUATION.md` (Blocked → Verified, with dates), commit the captured fixtures, and request architectural review before tagging `ep01`.

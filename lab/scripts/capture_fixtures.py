@@ -33,7 +33,8 @@ def main() -> int:
     inventory = load_inventory(settings.resolve(settings.inventory_path))
     policy = ReadOnlyPolicy(inventory)
     collector = PyatsCollector(
-        inventory, settings.device_username, settings.device_password, settings.collector_timeout_s
+        inventory, settings.device_username, settings.device_password, settings.collector_timeout_s,
+        session_log_dir=settings.resolve(settings.session_log_dir),
     )
     out_dir = PROJECT_ROOT / "fixtures" / "eos" / "captured"
     failures = 0

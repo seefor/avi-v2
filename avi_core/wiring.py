@@ -51,7 +51,13 @@ def build_collector(settings: Settings, inventory: Inventory) -> Collector:
         from avi_core.collector.pyats import PyatsCollector
     except ImportError as exc:
         raise ConfigError("pyATS isn't installed. Run: pip install -e '.[lab]'") from exc
-    return PyatsCollector(inventory, settings.device_username, settings.device_password, settings.collector_timeout_s)
+    return PyatsCollector(
+        inventory,
+        settings.device_username,
+        settings.device_password,
+        settings.collector_timeout_s,
+        session_log_dir=settings.resolve(settings.session_log_dir),
+    )
 
 
 def build_provider(settings: Settings, model: str | None = None, temperature: float | None = None) -> ModelProvider:

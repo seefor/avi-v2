@@ -1,6 +1,8 @@
 """PyatsCollector behaviour, tested with a fake testbed (pyATS isn't required)."""
 
 import json
+import tempfile
+from pathlib import Path
 
 import pytest
 from pydantic import SecretStr
@@ -12,6 +14,7 @@ from avi_core.security.policy import AuthorizedToolCall
 from tests.conftest import load_fixture_output
 
 SECRET = "s3cret-lab-pass"
+_LOG_DIR = Path(tempfile.mkdtemp(prefix="avi-test-session-logs-")) / "logs"
 
 
 class FakeDevice:
@@ -25,6 +28,9 @@ class FakeDevice:
 
     def connect(self, **kwargs):
         self.connect_kwargs = kwargs
+        if "logfile" in kwargs:  # Unicon creates its session log world-readable (0666)
+            Path(kwargs["logfile"]).touch()
+            Path(kwargs["logfile"]).chmod(0o666)
         if self.raise_on == "connect":
             raise self.exc
         self.connected = True
@@ -50,7 +56,7 @@ def _collector(inventory, device: FakeDevice, captured: list | None = None):
             captured.append(testbed)
         return FakeTestbed(device, next(iter(testbed["devices"])))
 
-    return PyatsCollector(inventory, "avi-ro", SecretStr(SECRET), 5, testbed_loader=loader)
+    return PyatsCollector(inventory, "avi-ro", SecretStr(SECRET), 5, testbed_loader=loader, session_log_dir=_LOG_DIR)
 
 
 def test_runs_only_the_mapped_json_command_and_no_config_commands(inventory):
@@ -103,3 +109,30 @@ def test_cli_error_text_fails_closed_as_parse_error(inventory):
     with pytest.raises(CollectionError) as err:
         _collector(inventory, device).collect(AuthorizedToolCall(ToolName.BGP_SUMMARY, "leaf1"))
     assert err.value.kind == "parse"
+
+
+def test_session_log_goes_to_a_private_directory_not_tmp(inventory, tmp_path):
+    """Unicon's default is a 0666 file in /tmp (observed live, 2026-12-08)."""
+    log_dir = tmp_path / "session-logs"
+    device = FakeDevice(output=json.dumps(load_fixture_output("leaf1", "bgp_summary")))
+    collector = PyatsCollector(
+        inventory, "avi-ro", SecretStr(SECRET), 5,
+        testbed_loader=lambda tb: FakeTestbed(device, "leaf1"), session_log_dir=log_dir,
+    )
+    collector.collect(AuthorizedToolCall(tool=ToolName.BGP_SUMMARY, device="leaf1"))
+    logfile = Path(device.connect_kwargs["logfile"])
+    assert logfile.parent == log_dir
+    assert oct(log_dir.stat().st_mode & 0o777) == "0o700"
+    assert oct(logfile.stat().st_mode & 0o777) == "0o600"
+    assert SECRET not in logfile.read_text()
+
+
+def test_session_log_is_private_even_when_connect_fails(inventory, tmp_path):
+    device = FakeDevice(raise_on="connect", exc=ConnectionError("no route"))
+    collector = PyatsCollector(
+        inventory, "avi-ro", SecretStr(SECRET), 5,
+        testbed_loader=lambda tb: FakeTestbed(device, "leaf1"), session_log_dir=tmp_path / "logs",
+    )
+    with pytest.raises(CollectionError):
+        collector.collect(AuthorizedToolCall(tool=ToolName.BGP_SUMMARY, device="leaf1"))
+    assert oct(Path(device.connect_kwargs["logfile"]).stat().st_mode & 0o777) == "0o600"

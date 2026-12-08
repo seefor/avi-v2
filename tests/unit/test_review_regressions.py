@@ -2,6 +2,8 @@
 
 import copy
 import json
+import tempfile
+from pathlib import Path
 from typing import get_args
 
 import pytest
@@ -20,6 +22,8 @@ from avi_core.security.policy import AuthorizedToolCall
 from tests.conftest import FIXTURES_DIR, load_fixture_output
 
 CALL = AuthorizedToolCall(ToolName.BGP_SUMMARY, "leaf1")
+
+_LOG_DIR = Path(tempfile.mkdtemp(prefix="avi-test-session-logs-")) / "logs"
 
 
 # --- EOS output shapes that used to escape as AttributeError ----------------------
@@ -81,7 +85,7 @@ def test_loader_errors_are_typed_and_redacted(inventory, secret):
     def loader(testbed):
         raise ValueError(f"bad testbed: {testbed}")  # includes the password, repr-escaped
 
-    collector = PyatsCollector(inventory, "avi-ro", SecretStr(secret), 5, testbed_loader=loader)
+    collector = PyatsCollector(inventory, "avi-ro", SecretStr(secret), 5, testbed_loader=loader, session_log_dir=_LOG_DIR)
     with pytest.raises(CollectionError) as err:
         collector.collect(CALL)
     text = str(err.value)
@@ -104,7 +108,7 @@ def test_disconnect_failure_does_not_mask_result(inventory):
     class Testbed:
         devices = {"leaf1": Device()}
 
-    collector = PyatsCollector(inventory, "avi-ro", SecretStr("x"), 5, testbed_loader=lambda tb: Testbed())
+    collector = PyatsCollector(inventory, "avi-ro", SecretStr("x"), 5, testbed_loader=lambda tb: Testbed(), session_log_dir=_LOG_DIR)
     assert collector.collect(CALL).data.established_peers == 2
 
 

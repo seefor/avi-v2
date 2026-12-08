@@ -19,7 +19,8 @@ def live_collector(inventory):
 
     settings = Settings()
     assert settings.device_username and settings.device_password, "set AVI_DEVICE_USERNAME/PASSWORD"
-    return PyatsCollector(inventory, settings.device_username, settings.device_password, 20)
+    return PyatsCollector(inventory, settings.device_username, settings.device_password, 20,
+                          session_log_dir=settings.resolve(settings.session_log_dir))
 
 
 @pytest.mark.parametrize("device", ["spine1", "spine2", "leaf1", "leaf2"])
@@ -53,7 +54,10 @@ def test_live_read_only_account_cannot_configure(inventory):
         }}
     })
     dev = tb.devices["leaf1"]
-    dev.connect(log_stdout=False, init_config_commands=[], learn_hostname=False)
+    log_dir = settings.resolve(settings.session_log_dir)
+    log_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dev.connect(log_stdout=False, init_config_commands=[], learn_hostname=False,
+                logfile=str(log_dir / "leaf1-readonly-test.log"))
     try:
         # The device's own refusal text (Unicon returns it as output, it doesn't raise).
         for command in ["configure terminal", "show running-config"]:
@@ -64,6 +68,7 @@ def test_live_read_only_account_cannot_configure(inventory):
         assert dev.state_machine.current_state == "enable"
     finally:
         dev.disconnect()
+        (log_dir / "leaf1-readonly-test.log").chmod(0o600)
 
 
 def test_live_unknown_host_times_out_cleanly(inventory):
@@ -72,7 +77,8 @@ def test_live_unknown_host_times_out_cleanly(inventory):
 
     settings = Settings()
     ghost = Inventory(devices={"ghost": Device(name="ghost", host="172.20.20.99", platform="eos", role="leaf")})
-    collector = PyatsCollector(ghost, settings.device_username, settings.device_password, 5)
+    collector = PyatsCollector(ghost, settings.device_username, settings.device_password, 5,
+                                session_log_dir=settings.resolve(settings.session_log_dir))
     with pytest.raises(CollectionError) as err:
         collector.collect(AuthorizedToolCall(ToolName.BGP_SUMMARY, "ghost"))
     assert err.value.kind in {"timeout", "unreachable"}
