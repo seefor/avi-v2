@@ -96,7 +96,7 @@ From the Phase 2 code review ([reviews/pyreview-avi_core-20261206.md](reviews/py
 |---|---|
 | Hash the metadata columns too | Done in Ep02 |
 | Keyed or chained evidence hashes | Revisit in Ep08; no benefit while the key would share an account with the database |
-| Reuse the testbed/connection across calls to one device | Ep02 |
+| Reuse the testbed/connection across calls to one device | Not needed yet: a snapshot contacts each device once. Revisit in Ep06. |
 | Move `AuthorizedToolCall` to `security/types.py` | Ep03 |
 | Extract CLI wiring into a bootstrap module | Ep07 |
 | Disambiguate `Settings.model` (LLM) vs `DeviceFacts.model` (hardware) | Ep04 |
@@ -111,4 +111,4 @@ Possible future evidence enhancements (deliberately **not** in Ep01): hash chain
 
 ## Next session: hand-off
 
-The live-lab gate passed. Next is Ep02 (evidence contract, multi-device collection, partial failures) per [SERIES_ROADMAP.md](SERIES_ROADMAP.md).
+Ep01's live-lab gate passed. Ep02 is implemented and tested offline; its live-lab run is still outstanding ([EVALUATION.md](../episodes/02-network-state/EVALUATION.md#live-lab-gate)). Ep03 is next per [SERIES_ROADMAP.md](SERIES_ROADMAP.md).

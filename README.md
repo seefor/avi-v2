@@ -9,17 +9,18 @@ AVI-v2 is an educational project. It teaches network engineers to build, evaluat
 
 AVI-v2 continues the book *Building AI Agents for Network Operations*. The book teaches the agent patterns. AVI-v2 assembles them into one application that can justify, govern, execute, and verify network operations, one episode at a time.
 
-## What AVI can do today (Episode 01)
+## What AVI can do today (Episodes 01–02)
 
 - Take a natural-language request ("what's the BGP state on leaf1?") and have a local model (Ollama) propose **one** read-only tool call.
 - Validate that proposal against a strict schema and a code-enforced policy (approved tools, inventory devices only).
 - Collect BGP neighbor state or device facts from an Arista cEOS lab over SSH with pyATS/Unicon, using a read-only device account.
 - Validate the device's JSON output into typed contracts.
-- Record every step (model proposal, policy decision, observation or failure) in an append-only, hash-checked evidence store.
+- Record every step (model proposal, policy decision, observation or failure) in an append-only evidence store whose hashes cover each record's data and metadata.
+- Collect one tool's result from several devices, one at a time and without a model, and say exactly which devices answered, which didn't, and which data is old. *(Episode 02: tested offline; not yet verified in the live lab.)*
 
 ## What AVI can't do (by design)
 
-Change any configuration. Run arbitrary commands. Reach devices outside the lab inventory. See credentials or management addresses. Look at more than one device per request. Investigate, compare against intent, or explain causes. Those arrive in later episodes, each with its own controls. See [docs/SERIES_ROADMAP.md](docs/SERIES_ROADMAP.md).
+Change any configuration. Run arbitrary commands. Reach devices outside the lab inventory. See credentials or management addresses. Let the model look at more than one device per request. Investigate, compare against intent, or explain causes. Those arrive in later episodes, each with its own controls. See [docs/SERIES_ROADMAP.md](docs/SERIES_ROADMAP.md).
 
 ## Quick start (offline, no lab needed)
 
@@ -30,13 +31,16 @@ pip install -e '.[dev]'
 cp .env.example .env            # defaults to the offline fixture backend
 pytest                          # offline tests; lab and model tests skip
 avi observe --device leaf1 --tool bgp_summary
+avi snapshot --tool bgp_summary --all --as-of 2026-12-06T00:01:00+00:00
 ```
+
+`--as-of` judges the age of recorded data as if it were that time. Without it, the fixtures are correctly reported as stale.
 
 With Ollama running (`ollama pull llama3.2:3b`):
 
 ```bash
 avi ask "What's the BGP state on leaf1?"
-avi ask "Shut down Ethernet1 on leaf1"     # refused: Episode 01 is read-only; nothing runs
+avi ask "Shut down Ethernet1 on leaf1"     # refused: AVI is read-only; nothing runs
 ```
 
 For the live Containerlab lab, see [docs/QUICKSTART.md](docs/QUICKSTART.md).
@@ -47,7 +51,7 @@ For the live Containerlab lab, see [docs/QUICKSTART.md](docs/QUICKSTART.md).
 |---|---|---|
 | Intent | OpsMill Infrahub (Ep03); static inventory until then | Planned |
 | Collector | pyATS/Unicon + EOS JSON + Pydantic | **Episode 01** |
-| Observability | SQLite: basic evidence in Ep01; history and drift from Ep02–03 | Partial |
+| Observability | SQLite: evidence (Ep01), multi-device snapshots (Ep02); drift from Ep03 | Partial |
 | Orchestration | AVI harness: planner, policy, workflow | **Episode 01 slice** |
 | Executor | Nornir behind a controlled interface (Ep09) | Planned |
 | Presentation | `avi` CLI | **Episode 01** |
@@ -79,6 +83,7 @@ The original 15-episode starters are preserved on the `legacy/15-episode-roadmap
 | [NAF_ALIGNMENT](docs/NAF_ALIGNMENT.md) | Block mapping and interpretations |
 | [DESIGN_PRINCIPLES](docs/DESIGN_PRINCIPLES.md) | Principles and where each one is enforced |
 | [THREAT_MODEL](docs/THREAT_MODEL.md) | Trust boundaries, threats, controls, accepted risks |
+| [EVIDENCE_INTEGRITY](docs/EVIDENCE_INTEGRITY.md) | What the evidence hashes prove, and what they don't |
 | [EVALUATION_STRATEGY](docs/EVALUATION_STRATEGY.md) | Test tiers and model evaluation |
 | [SERIES_ROADMAP](docs/SERIES_ROADMAP.md) | The ten episodes |
 | [OUTCOMES_AND_ACCEPTANCE](docs/OUTCOMES_AND_ACCEPTANCE.md) | Audience, customer outcomes, adoption path, acceptance criteria, definition of done |

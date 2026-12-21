@@ -1,6 +1,6 @@
 # Quick Start
 
-Three levels. Each one works without the next. Run every `avi` command from the repository root: that's where AVI looks for `.env`.
+Three levels. Each one works without the next. AVI reads `.env` from the repository root, then from the current directory, which wins. (At tag `ep01`, only the current directory is read, so run it from the repository root.)
 
 | Level | Needs | You get |
 |---|---|---|
@@ -32,6 +32,25 @@ avi observe --device leaf1 --tool show_running_config # DENIED: not an approved 
 ```
 
 Fixture output is labelled `⚠ recorded fixture data, NOT a live device observation`.
+
+### Several devices (Episode 02)
+
+```bash
+avi snapshot --tool bgp_summary --all --as-of 2026-12-06T00:01:00+00:00   # complete, exit 0
+AVI_FIXTURES_DIR=fixtures/eos/scenarios/ep02-mixed \
+  avi snapshot --tool bgp_summary --all --as-of 2026-12-06T00:10:00+00:00 # partial, exit 8
+avi snapshot --tool bgp_summary --devices leaf1,leaf9                     # rejected, nothing collected, exit 2
+avi show-snapshot <run-id> --as-of 2026-12-06T00:10:00+00:00              # rebuilt from stored evidence
+```
+
+| Exit code | Snapshot meaning |
+|---|---|
+| 0 | Every authorized device answered with valid, fresh data, and nothing was flagged |
+| 2 | Rejected; nothing was collected |
+| 4 | No device answered with valid data |
+| 5 | The evidence can't be trusted; totals are withheld |
+| 6 | Evidence couldn't be written; results were withheld |
+| 8 | Needs attention: partial, interrupted, stale, or flagged |
 
 ## 2. Add a model
 

@@ -37,6 +37,8 @@ The covered fields must match the table's columns exactly. A column added later 
 
 `show-run` applies 1–3 and stops with exit code 5 on the first bad record. Snapshots apply all four and accept only `VerifiedObservation`, which only `avi_core/evidence/` can create.
 
+A corrupt byte or a wrong storage type fails check 1 for that record only; the others are still read.
+
 ## Episode 01 records
 
 Their hash covered the payload only, and they have no `schema` key.

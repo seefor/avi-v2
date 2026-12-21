@@ -10,7 +10,7 @@ NAF describes six "functional building blocks" and calls itself "a high-level re
 |---|---|---|---|---|
 | **Intent** | "the persistence layer to store the desired state of the network" | OpsMill Infrahub, behind an adapter with a fixture backend. Ep01 uses a static `lab/inventory.yaml` as a stand-in for inventory only. | Ep03 | Planned |
 | **Collector** | "retrieving (i.e., reading) the actual state of the network" | pyATS/Unicon + EOS JSON + Pydantic normalizers; fixture backend for tests | Ep01 | **Implemented (Ep01)** |
-| **Observability** | "persists the actual network state, and defines the logic to process it"; SHOULD "generate events when discrepancies are detected" | SQLite. Ep01: basic append-only evidence. Ep02: snapshots and history. Ep03: drift detection. Ep10: events. | Ep01 (basic) | Partially implemented |
+| **Observability** | "persists the actual network state, and defines the logic to process it"; SHOULD "generate events when discrepancies are detected" | SQLite. Ep01: basic append-only evidence. Ep02: multi-device snapshots with freshness and last-known results. Ep03: drift detection. Ep10: events. | Ep01 (basic) | Partially implemented |
 | **Orchestration** | "coordinated and executed in response to events"; "doesn't directly interact with the network infrastructure" | AVI harness: planner, model providers, workflow; later context, loops, verification, governance | Ep01 | **Implemented (Ep01 slice)** |
 | **Executor** | "tasks applied to the network to drive changes … as guided by the intended state" | Nornir behind a controlled interface; a simulated backend first | Ep09 | Planned |
 | **Presentation** | "interfaces through which users interact with the system" | CLI (`avi`) | Ep01 | **Implemented (Ep01)** |

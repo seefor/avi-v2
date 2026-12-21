@@ -9,7 +9,7 @@ git checkout ep01
 | # | Folder | Title | Tag |
 |---|---|---|---|
 | 01 | [01-foundation](01-foundation/) | Building a Trustworthy AI Network Engineer from Scratch | `ep01` (released 2026-12-08) |
-| 02 | 02-network-state | Stop Feeding Raw CLI Output to AI Agents | — |
+| 02 | [02-network-state](02-network-state/) | Stop Feeding Raw CLI Output to AI Agents | — (not released; live-lab gate open) |
 | 03 | 03-intent | Intent vs. Operational State | — |
 | 04 | 04-context | Beyond Prompt Engineering: Context Engineering | — |
 | 05 | 05-harness | Building an AI Agent Harness | — |

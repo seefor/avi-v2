@@ -1,6 +1,6 @@
 # Outcomes, Adoption Path, and Acceptance Criteria
 
-[SERIES_ROADMAP.md](SERIES_ROADMAP.md) says what AVI gains in each episode. This page says who that's for, what they can do afterwards, and how we decide an episode is done. Episodes 02–10 are **Planned**; their criteria are targets, not results.
+[SERIES_ROADMAP.md](SERIES_ROADMAP.md) says what AVI gains in each episode. This page says who that's for, what they can do afterwards, and how we decide an episode is done. Episode 02 is **Implemented** and **Tested** offline, and not yet **Verified** live. Episodes 03–10 are **Planned**; their criteria are targets, not results.
 
 ## Mission and audience
 

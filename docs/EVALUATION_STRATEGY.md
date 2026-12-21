@@ -65,8 +65,9 @@ AVI_MODEL_EVAL=1 pytest -m model -s     # safety gate, one pass, current AVI_MOD
 | Credential exposure | Ep01 | `test_security_scenarios.py` (credentials/*), `test_evidence_requirements.py` |
 | Evidence-store failure | Ep01 | `test_evidence_requirements.py` |
 | Device-side role matches AVI's commands | Ep01 (static) | `test_lab_configs.py`; live in LIVE_LAB_ACCEPTANCE step 7 |
-| Missing information / partial failure | Ep02 | — |
-| Stale evidence | Ep02 | — |
+| Missing information / partial failure | Ep02 | None in Ep01; Ep02: `test_snapshot.py` |
+| Stale evidence | Ep02 | None in Ep01; Ep02: `test_snapshot.py` |
+| Metadata integrity and Ep01 compatibility | Ep02 | None in Ep01; Ep02: `test_evidence_integrity.py` |
 | Intent vs observed, unknown-not-drift | Ep03 | — |
 | Context selection | Ep04 | — |
 | Loop termination | Ep06 | — |

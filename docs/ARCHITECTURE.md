@@ -61,6 +61,42 @@ Six distinct things happen, and the episode keeps them visibly separate:
 
 **Episode 01 is a Collector episode with foundational Orchestration.** Its network capability belongs to the NAF Collector block. The screen → planner → grounding → policy → record sequence is the first, deliberately minimal slice of Orchestration; Episode 05 turns it into the harness.
 
+## Data flow (Episode 02): multi-device snapshots
+
+`avi snapshot` is a separate, deterministic path. It has no planner, and `avi ask` still reads one device per request.
+
+```text
+ avi snapshot --tool bgp_summary --all | --devices a,b
+    │
+    ▼
+ Limit (code) ── more than AVI_MAX_DEVICES_PER_RUN? → rejected
+    ▼
+ ReadOnlyPolicy, once per device ── ANY deny → rejected, zero collection
+    ▼
+ collection_scope ── the authorized devices, recorded before the first connection
+    ▼
+ Collector, one device at a time ── each result or failure is recorded before the next device
+    ▼
+ outcome + manifest (evidence IDs and hashes)
+    ▼
+ Observability: load_snapshot ── verify records · reconcile scope = decisions = records = manifest ·
+    │                            compute age · last known
+    ▼
+ NetworkSnapshot ── complete | partial | failed | interrupted | invalid
+```
+
+The result shown after collection is **read back from storage** through `load_snapshot`, the same function `avi show-snapshot` uses. So AVI can't show anything its evidence doesn't support.
+
+Three properties are kept separate:
+
+| Property | Values | Meaning |
+|---|---|---|
+| Device outcome | `ok`, `unreachable`, `timeout`, `auth`, `malformed`, `unexpected`, `integrity_invalid`, `missing` | What happened when AVI asked |
+| Freshness | `fresh`, `stale`, `invalid_time` | How old valid data is, computed when read |
+| Snapshot status | see above | Whether every authorized device is accounted for |
+
+None of them says the *network* is healthy. A device can be `ok` and `fresh` with every BGP peer down.
+
 ## Trust levels of data
 
 | Data | Trust | Handling |
@@ -82,7 +118,7 @@ Modules appear in the episode that needs them. Rows marked *planned* **do not ex
 | `avi_core/inventory.py` | Intent (stand-in) | Ep01 | Static device inventory; **replaced by Infrahub in Ep03** |
 | `avi_core/contracts/` | cross-cutting | Ep01 | Pydantic contracts: tools, BGP state, observations |
 | `avi_core/security/` | cross-cutting | Ep01 | Read-only policy (the only authorization gate); credential redaction |
-| `avi_core/evidence/` | Observability (basic) | Ep01 | Append-only SQLite evidence + audit records |
+| `avi_core/evidence/` | Observability (basic) | Ep01 | Append-only SQLite evidence + audit records; versioned integrity (Ep02) |
 | `avi_core/collector/` | Collector | Ep01 | `Collector` protocol, fixture backend, pyATS backend, capture/sanitize |
 | `avi_core/orchestration/models/` | Orchestration | Ep01 | `ModelProvider` protocol, Ollama + scripted providers |
 | `avi_core/orchestration/planner.py` | Orchestration | Ep01 | Request → classified `ToolProposal` (versioned prompt) |
@@ -90,7 +126,9 @@ Modules appear in the episode that needs them. Rows marked *planned* **do not ex
 | `avi_core/orchestration/workflow.py` | Orchestration | Ep01 | The fixed Ep01 observe workflow |
 | `avi_core/presentation/cli.py` | Presentation | Ep01 | `avi` CLI |
 | `avi_core/wiring.py` | — | Ep01 | Composition root shared by the CLI, eval harness, and future front ends |
-| `avi_core/observability/` | Observability | *planned Ep02–03* | Snapshots, history, drift detection, events |
+| `avi_core/orchestration/snapshot.py` | Orchestration | Ep02 | Sequential multi-device collection; no model |
+| `avi_core/observability/state.py` | Observability | Ep02 | Rebuild snapshots from verified evidence: reconciliation, freshness, last known |
+| `avi_core/observability/` (drift, events) | Observability | *planned Ep03, Ep10* | Drift detection, events |
 | `avi_core/intent/infrahub/` | Intent | *planned Ep03* | Infrahub adapter + fixture backend |
 | `avi_core/orchestration/context/` | Orchestration | *planned Ep04* | Context selection, freshness, budgets |
 | `avi_core/orchestration/harness/` | Orchestration | *planned Ep05* | Tool registry, limits, investigation state |
@@ -108,10 +146,10 @@ Modules appear in the episode that needs them. Rows marked *planned* **do not ex
 | Timestamps | `started_at`, `recorded_at` on everything; `collected_at` on observations (live: the AVI host's clock when the device's output arrived; fixtures: the time stored in the file) |
 | Requested tool and target, authorization decision | `policy_decision` audit event (`requested_tool`, `requested_device`, `allowed`, `reason`) |
 | Collection status and error information | `observations.status` (`ok` / `error`), `error_kind`, redacted message |
-| Terminal outcome | Exactly one `outcome` audit event per run, last, with `status` and `decided_by` (including `unexpected_error` runs) |
+| Terminal outcome | Exactly one `outcome` audit event per run, last, with `status` and, for `ask` and `observe`, `decided_by` (including `unexpected_error` runs). A collected snapshot's outcome holds its manifest instead. An interrupted run has none, and is reported as `interrupted`. |
 | Redaction | Configured secrets and `password:`/`token=`-style assignments masked before storage and before the model |
 
-**"Append-only" means:** inside SQLite, `UPDATE`, `DELETE`, upserts, and an `INSERT` reusing an existing ID or rowid (which closes both `INSERT OR REPLACE` paths) all abort, for any connection. Each record's sha256, which covers its payload and its columns, is re-checked on read ([EVIDENCE_INTEGRITY.md](EVIDENCE_INTEGRITY.md)). It does **not** mean immutable or tamper-proof: anyone with write access to the file can drop triggers or tables, recompute hashes, or delete the file. Hash chains, keyed hashes, and external immutable storage are possible future enhancements, not Episode 01 features.
+**"Append-only" means:** inside SQLite, `UPDATE`, `DELETE`, upserts, and an `INSERT` reusing an existing ID or rowid (which closes both `INSERT OR REPLACE` paths) all abort, for any connection. Each record's sha256, which covers its payload and its columns, is re-checked on read ([EVIDENCE_INTEGRITY.md](EVIDENCE_INTEGRITY.md)). It does **not** mean immutable or tamper-proof: anyone with write access to the file can drop triggers or tables, recompute hashes, or delete the file. Hash chains, keyed hashes, and external immutable storage are possible future enhancements, not current features.
 
 **If the store fails:** AVI stops. If the run can't be opened, nothing runs. If the authorization decision can't be recorded, nothing is collected. If an observation can't be recorded, the collected data is **withheld**, and the result says evidence wasn't persisted. AVI never claims an operation was recorded when it wasn't.
 
@@ -120,7 +158,7 @@ Modules appear in the episode that needs them. Rows marked *planned* **do not ex
 1. **Drift detection belongs to Observability**, not Orchestration. NAF puts "discrepancies between the actual state … and the intended state" in Observability. Orchestration consumes the resulting events (Ep03, Ep10).
 2. **Orchestration never touches devices.** It calls the `Collector` protocol (read) and, from Ep09, the `Executor` protocol (write). NAF: Orchestration "doesn't directly interact with the network infrastructure."
 3. **Executor input is derived from intent**, not authored by the model. NAF: Executor input "SHOULD come from the intended state." The Ep09 change will reconcile one attribute to Infrahub intent. The model may select and justify; code derives the change. (Adopted default; see [MIGRATION_PLAN.md](MIGRATION_PLAN.md).)
-4. **Evidence and audit are separate tables in one store.** Network observations (operational state) and audit events (model proposals, policy decisions, errors) answer different questions. They share a `run_id` so they correlate. Ep02 moves observations into the Observability block with snapshots and history.
+4. **Evidence and audit are separate tables in one store.** Network observations (operational state) and audit events (model proposals, policy decisions, errors) answer different questions. They share a `run_id` so they correlate. Ep02 adds snapshots in `observability/`, which reads verified evidence but never the database directly.
 5. **The model never sees device addresses or credentials.** The planner prompt contains tool names and descriptions and inventory *names* only.
 6. **Two collector backends, one contract.** `FixtureCollector` serves recorded device JSON for tests; `PyatsCollector` talks to the lab. Both return the same contracts, so the tests exercise the same normalizers the lab uses.
 
