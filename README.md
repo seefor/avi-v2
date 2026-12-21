@@ -5,6 +5,8 @@
 > **Earning the right to automate the network.**
 > AVI gains a capability only after the previous layer is observable, tested, and governed.
 
+AVI-v2 is an educational project. It teaches network engineers to build, evaluate, integrate, and safely adopt AI agents, including platforms they didn't write. See [who it's for and what each episode delivers](docs/OUTCOMES_AND_ACCEPTANCE.md).
+
 AVI-v2 continues the book *Building AI Agents for Network Operations*. The book teaches the agent patterns. AVI-v2 assembles them into one application that can justify, govern, execute, and verify network operations, one episode at a time.
 
 ## What AVI can do today (Episode 01)
@@ -79,6 +81,7 @@ The original 15-episode starters are preserved on the `legacy/15-episode-roadmap
 | [THREAT_MODEL](docs/THREAT_MODEL.md) | Trust boundaries, threats, controls, accepted risks |
 | [EVALUATION_STRATEGY](docs/EVALUATION_STRATEGY.md) | Test tiers and model evaluation |
 | [SERIES_ROADMAP](docs/SERIES_ROADMAP.md) | The ten episodes |
+| [OUTCOMES_AND_ACCEPTANCE](docs/OUTCOMES_AND_ACCEPTANCE.md) | Audience, customer outcomes, adoption path, acceptance criteria, definition of done |
 | [BOOK_ALIGNMENT](docs/BOOK_ALIGNMENT.md) | How each episode continues the book |
 | [MIGRATION_PLAN](docs/MIGRATION_PLAN.md) | Refactor status and what's blocked |
 | [AGENTS.md](AGENTS.md) | Rules for coding agents working on this repo |

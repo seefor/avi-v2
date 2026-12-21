@@ -8,7 +8,7 @@ git checkout ep01
 
 | # | Folder | Title | Tag |
 |---|---|---|---|
-| 01 | [01-foundation](01-foundation/) | Building an AI Network Engineer from Scratch | `ep01` (pending the live-lab gate) |
+| 01 | [01-foundation](01-foundation/) | Building a Trustworthy AI Network Engineer from Scratch | `ep01` (pending the live-lab gate) |
 | 02 | 02-network-state | Stop Feeding Raw CLI Output to AI Agents | — |
 | 03 | 03-intent | Intent vs. Operational State | — |
 | 04 | 04-context | Beyond Prompt Engineering: Context Engineering | — |

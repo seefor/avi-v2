@@ -16,6 +16,8 @@ Every episode should answer:
 8. What can AVI still not do?
 9. What does the next episode add?
 
+The required deliverables and the definition of done are in [OUTCOMES_AND_ACCEPTANCE.md](OUTCOMES_AND_ACCEPTANCE.md#deliverables-per-episode).
+
 ## YouTube Flow
 
 Recommended episode structure:

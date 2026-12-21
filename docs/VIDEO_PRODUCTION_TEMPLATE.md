@@ -70,8 +70,8 @@ Then show how it changed from the previous episode.
 The series should visually grow like this:
 
 ```text
-Tool -> Evidence -> State -> Structure -> Scale -> Context -> Intent -> Knowledge
-     -> Harness -> Loop -> Verification -> Reuse -> Approval -> Plan -> Action
+Observe -> State -> Intent -> Context -> Harness -> Investigate
+        -> MCP -> Governance -> Execution -> Events
 ```
 
 ### 5. Repository Orientation
@@ -100,7 +100,7 @@ Examples:
 
 ### 7. Code Walkthrough
 
-Use the actual function/class names in the episode starter.
+Use the actual function/class names in `avi_core`.
 
 Do not read every line.
 
@@ -114,7 +114,7 @@ When applicable, explicitly identify which parts are model behavior and which pa
 
 ### 8. Happy-Path Demo
 
-Run the actual episode starter.
+Run the actual `avi` command from the episode's tag.
 
 Before pressing Enter, state what should happen.
 

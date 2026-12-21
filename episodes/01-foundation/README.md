@@ -1,4 +1,4 @@
-# Episode 01: Building an AI Network Engineer from Scratch
+# Episode 01: Building a Trustworthy AI Network Engineer from Scratch
 
 **NAF alignment:** primary network capability in the **Collector**; the first slice of **Orchestration** (screen → model → grounding → policy → record); **Presentation** (CLI); basic **Observability** (evidence store).
 **Tag:** `ep01`, **not yet created**: waiting on architectural review and the live-lab gate ([LIVE_LAB_ACCEPTANCE.md](../../docs/LIVE_LAB_ACCEPTANCE.md)).
