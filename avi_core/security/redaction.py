@@ -69,3 +69,14 @@ class Redactor:
         if isinstance(value, (list, tuple)):
             return [self.data(v) for v in value]
         return value
+
+    def values(self, value: Any) -> Any:
+        """Like ``data``, but keep dict keys. Only for structures whose keys AVI wrote.
+
+        A secret that happens to equal a field name must not break the record.
+        """
+        if isinstance(value, dict):
+            return {key: self.values(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [self.values(item) for item in value]
+        return self.data(value)

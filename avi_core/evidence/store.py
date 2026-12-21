@@ -73,6 +73,9 @@ _SELECT_OBSERVATIONS = (
     "SELECT evidence_id, run_id, device, tool, status, source, collected_at, recorded_at, "
     "error_kind, payload_json, payload_sha256 FROM observations"
 )
+# Real EOS output nests about 6 levels. A fixed limit behaves the same on every Python version.
+MAX_NESTING = 64
+
 _SELECT_LAST_KNOWN = _SELECT_OBSERVATIONS + (  # noqa: S608 - joins two constants  # nosec B608
     " WHERE device = ? AND tool = ? AND status = 'ok' "
     "AND rowid < (SELECT rowid FROM observations WHERE evidence_id = ?) ORDER BY rowid DESC"
@@ -152,6 +155,20 @@ def _audit_record(row: sqlite3.Row) -> dict[str, Any]:
     return {**columns, "integrity": record.coverage, "payload": record.payload}
 
 
+def _deeper_than(value: Any, limit: int) -> bool:
+    """Whether nested data exceeds ``limit`` levels. Iterative, so depth can't break the check itself."""
+    level = [value]
+    for _ in range(limit + 1):
+        level = [
+            child
+            for item in level if isinstance(item, (dict, list, tuple))
+            for child in (item.values() if isinstance(item, dict) else item)
+        ]
+        if not level:
+            return False
+    return True
+
+
 class UnstorablePayloadError(EvidenceWriteError):
     """This one payload can't be stored. The store itself is working."""
 
@@ -223,10 +240,13 @@ class EvidenceStore:
 
     def record_observation(self, run_id: str, collected: CollectedData, attempted_at: datetime | None = None) -> str:
         """Persist a successful collection and return its evidence id."""
-        try:
-            payload = self._redactor.data({"data": collected.data.model_dump(mode="json"), "raw": collected.raw})
-        except RecursionError as exc:
-            raise UnstorablePayloadError("evidence not persisted: data is nested too deeply") from exc
+        if _deeper_than(collected.raw, MAX_NESTING):
+            raise UnstorablePayloadError(f"evidence not persisted: data is nested deeper than {MAX_NESTING} levels")
+        # Device-supplied keys are redacted too; the contract's own keys aren't.
+        payload = {
+            "data": self._redactor.values(collected.data.model_dump(mode="json")),
+            "raw": self._redactor.data(collected.raw),
+        }
         # Identity isn't secret, and a password that happens to equal it must not break the record.
         payload["data"]["device"] = collected.device
         try:
@@ -260,7 +280,7 @@ class EvidenceStore:
             error_kind=error.kind,
             command=None,
             attempted_at=attempted_at,
-            payload=self._redactor.data({"message": error.message}),
+            payload={"message": self._redactor.text(error.message)},
         )
 
     def record_audit(
@@ -274,7 +294,7 @@ class EvidenceStore:
         event_id = f"aud-{uuid.uuid4().hex[:12]}"
         recorded_at = _now()
         columns = {"event_id": event_id, "run_id": run_id, "kind": kind, "recorded_at": recorded_at}
-        text, digest = self._seal(AUDIT_SCHEMA, columns, {**self._redactor.data(payload), **(identity or {})})
+        text, digest = self._seal(AUDIT_SCHEMA, columns, {**self._redactor.values(payload), **(identity or {})})
         self._write(
             "INSERT INTO audit_events (event_id, run_id, kind, recorded_at, payload_json, payload_sha256) "
             "VALUES (?, ?, ?, ?, ?, ?)",

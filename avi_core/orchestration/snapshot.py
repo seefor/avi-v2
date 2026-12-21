@@ -123,6 +123,10 @@ class SnapshotWorkflow:
         try:
             collected = self._checked(call, self._collector.collect(call))
         except CollectionError as exc:
+            if (exc.device, exc.tool) != (call.device, call.tool.value):
+                exc = CollectionError(
+                    "unexpected", call.device, call.tool.value, "the collector reported a failure for another call"
+                )
             self._store.record_collection_error(run_id, exc, self._collector.source, attempted_at)
             return
         except Exception as exc:  # noqa: BLE001 - one device's surprise mustn't discard the others

@@ -48,7 +48,11 @@ EXIT_NEEDS_ATTENTION = 8  # a snapshot with failed, stale, or questionable resul
 
 # C0/C1 control characters, except tab and newline (``_safe`` handles newlines). Model- and device-controlled text is
 # printed to a terminal, so escape sequences in it must not reach the TTY.
-_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+# Also Unicode line separators and direction overrides, and lone surrogates, which
+# can't be written to a UTF-8 terminal at all.
+_CONTROL_CHARS = re.compile(
+    r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff]"
+)
 
 
 def _safe(value: object) -> str:
@@ -99,14 +103,14 @@ def _render_data(data: BgpSummary | DeviceFacts) -> list[str]:
     if not data.bgp_running:
         return [f"{data.device}: BGP is not running"]
     out = [
-        f"{data.device}  AS{data.local_asn}  router-id {data.router_id}  "
+        f"{data.device}  AS{data.local_asn}  router-id {_safe(data.router_id)}  "
         f"peers {data.established_peers}/{data.total_peers} established",
         f"  {'peer':<16}{'asn':<8}{'state':<13}{'pfx rcvd':<9}description",
     ]
     for neighbor in data.neighbors:
         received = "-" if neighbor.prefixes_received is None else str(neighbor.prefixes_received)
         out.append(
-            f"  {str(neighbor.peer_address):<16}{neighbor.peer_asn:<8}{neighbor.state:<13}"
+            f"  {_safe(neighbor.peer_address):<16}{neighbor.peer_asn:<8}{neighbor.state:<13}"
             f"{received:<9}{_safe(neighbor.description or '')}"
         )
     return out
@@ -215,6 +219,11 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _run_note(exc: BaseException) -> str:
+    """The run ID that a workflow attached to an exception, if any."""
+    return "".join(f" ({_safe(note)})" for note in getattr(exc, "__notes__", ()))
+
+
 def _show_run(store: EvidenceStore, run_id: str) -> int:
     try:
         print(json.dumps(store.run_records(run_id), indent=2))
@@ -226,7 +235,7 @@ def _show_run(store: EvidenceStore, run_id: str) -> int:
 
 def _print_snapshot(snapshot: NetworkSnapshot, args: argparse.Namespace, settings: Settings) -> int:
     if args.json:
-        print(json.dumps(build_redactor(settings).data(snapshot.model_dump(mode="json")), indent=2))
+        print(json.dumps(build_redactor(settings).values(snapshot.model_dump(mode="json")), indent=2))
     else:
         print(render_snapshot(snapshot))
     return _snapshot_exit_code(snapshot)
@@ -286,7 +295,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - one retur
         try:
             store = EvidenceStore(settings.resolve(settings.evidence_db), redactor=build_redactor(settings))
         except (sqlite3.Error, OSError) as exc:
-            print(f"evidence store unavailable, nothing was run: {exc}", file=sys.stderr)
+            print(f"evidence store unavailable, nothing was run: {_safe(exc)}", file=sys.stderr)
             return EXIT_CODES["evidence_unavailable"]
         with store:
             return _run(args, settings, store)
@@ -299,12 +308,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - one retur
     except sqlite3.Error as exc:
         print(f"evidence store error: {_safe(exc)}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
-    except KeyboardInterrupt:
-        print("interrupted: results recorded so far are kept", file=sys.stderr)
+    except KeyboardInterrupt as exc:
+        print(f"interrupted: results recorded so far are kept{_run_note(exc)}", file=sys.stderr)
         return EXIT_INTERRUPTED
     except Exception as exc:  # noqa: BLE001 - last resort: never print an unredacted traceback
         redactor = build_redactor(settings) if "settings" in locals() else Redactor()
-        print(f"internal error: {_safe(redactor.text(f'{type(exc).__name__}: {exc}'))}", file=sys.stderr)
+        print(f"internal error: {_safe(redactor.text(f'{type(exc).__name__}: {exc}'))}{_run_note(exc)}", file=sys.stderr)
         return EXIT_INTERNAL_ERROR
 
 

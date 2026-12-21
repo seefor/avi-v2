@@ -22,7 +22,7 @@ from typing import Literal
 from avi_core.collector.base import Collector
 from avi_core.contracts.observation import CollectedData, CollectionError
 from avi_core.contracts.tools import ToolProposal
-from avi_core.evidence.store import EvidenceStore, EvidenceWriteError
+from avi_core.evidence.store import EvidenceStore, EvidenceWriteError, UnstorablePayloadError
 from avi_core.orchestration.models.base import ModelUnavailableError
 from avi_core.orchestration.planner import Plan, Planner, PlanningError
 from avi_core.orchestration.screening import (
@@ -166,6 +166,9 @@ class ObserveWorkflow:
                 f"and this run's record is incomplete.{cause}",
                 "evidence_store",
             )
+        except BaseException as exc:  # including Ctrl-C: let the operator find what was recorded
+            exc.add_note(f"run {run_id}")
+            raise
 
     @staticmethod
     def _outcome_payload(result: RunResult) -> dict[str, object]:
@@ -257,15 +260,23 @@ class ObserveWorkflow:
         attempted_at = datetime.now(UTC)
         try:
             collected = self._collector.collect(call)
+            # If this write fails, EvidenceWriteError propagates and the result is withheld.
+            evidence_id = self._record(run_id, collected, attempted_at)
         except CollectionError as exc:
             evidence_id = self._store.record_collection_error(run_id, exc, self._collector.source, attempted_at)
             return RunResult(
                 run_id, "collection_error", self._redactor.text(str(exc)), "collector",
                 proposal=proposal, decision=decision, evidence_id=evidence_id,
             )
-        # If this write fails, EvidenceWriteError propagates and the result is withheld.
-        evidence_id = self._store.record_observation(run_id, collected, attempted_at)
         return RunResult(
             run_id, "observed", "ok", "collector",
             proposal=proposal, decision=decision, collected=collected, evidence_id=evidence_id,
         )
+
+    def _record(self, run_id: str, collected: CollectedData, attempted_at: datetime) -> str:
+        try:
+            return self._store.record_observation(run_id, collected, attempted_at)
+        except UnstorablePayloadError as exc:  # the data is the problem, not the store
+            raise CollectionError(
+                "parse", collected.device, collected.tool.value, str(exc), collected.source
+            ) from exc
