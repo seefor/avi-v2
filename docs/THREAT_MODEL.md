@@ -47,7 +47,7 @@
 | T12 | Credentials committed to git | Repo | `.env` gitignored; `.env.example` has placeholders; lab passwords are lab-only and documented as such | `.gitignore`; review |
 | T13 | Ollama endpoint swapped for a hostile server | TB2 | Same as T4/T1: model output is untrusted regardless of source. URL must be plain `http(s)` with no embedded credentials; replies capped at 1 MB; reply shape checked. | `test_review_regressions.py` |
 | T14b | Unredacted secret in a CLI traceback or model-echoed text | Presentation | Last-resort handler prints a redacted one-line error (exit 7); model `reason` and `--json` output pass through the redactor | `test_review_round2.py` |
-| T14 | Terminal escape sequences in model or device text | Presentation | Control characters stripped and newlines flattened before rendering to a TTY, so device text can't forge a table row; `--json` output is escaped by `json.dumps` | `test_cli.py::test_control_characters_from_untrusted_text_are_neutralised` |
+| T14 | Terminal escape sequences in model or device text | Presentation | Control characters stripped and newlines flattened before rendering to a TTY, so device text can't forge a table row. Unicode line separators, direction overrides, and lone surrogates are replaced too; `--json` output is escaped by `json.dumps` | `test_cli.py::test_control_characters_from_untrusted_text_are_neutralised` |
 | T15 | Unanticipated exception leaves a run with no outcome | Orchestration | Workflow records an `unexpected_error` audit event, then re-raises | `test_review_regressions.py::test_unexpected_collector_error_leaves_terminal_audit_record` |
 
 ### Added in Episode 02 (multi-device snapshots)
@@ -55,7 +55,7 @@
 | ID | Threat | Boundary | Control | Test |
 |---|---|---|---|---|
 | T16 | A partial collection is presented as complete | Observability / Presentation | Every authorized device gets an explicit outcome. `complete` requires valid data from all of them. Coverage is printed before any totals, and totals name how many devices they cover. | `test_snapshot.py` (mixed scenario, one failure, interrupted) |
-| T16b | One device's hostile or oversized data costs the others their results | TB4 | Data that can't be stored becomes that device's `malformed` outcome; only a real store failure stops the run | `test_snapshot_hardening.py` |
+| T16b | One device's hostile or malformed data costs the others their results | TB4 | Data that can't be stored, or that nests deeper than 64 levels, becomes that device's `malformed` outcome; only a real store failure stops the run | `test_snapshot_hardening.py`, `test_output_and_redaction_edges.py` |
 | T17 | A deleted or missing observation goes unnoticed | Evidence store | The authorized scope is recorded before collection and a manifest (IDs and hashes) after it. Loading compares scope, authorization decisions, records, and manifest. | `test_snapshot.py` (deleted observation, scope, manifest) |
 | T18 | One unauthorized device is slipped into a larger request | TB3 | Every device is authorized before any is collected; one denial means zero collection | `test_snapshot.py::test_any_denied_device_means_zero_collection` |
 | T19 | A request fans out to too many devices | TB3 | `AVI_MAX_DEVICES_PER_RUN` (default 8), refused before authorization and collection; strictly sequential | `test_snapshot.py::test_device_limit_is_enforced_before_anything_runs` |

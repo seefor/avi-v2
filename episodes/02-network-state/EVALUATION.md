@@ -6,7 +6,7 @@ Everything here is **Tested** with simulated devices. **Nothing multi-device is 
 
 ## Acceptance criteria
 
-Test files: `SNAP` = `tests/integration/test_snapshot.py`, `INT` = `tests/unit/test_evidence_integrity.py`, `HARD` = `tests/integration/test_snapshot_hardening.py`, `ARCH` = `tests/unit/test_architecture.py`.
+Test files: `SNAP` = `tests/integration/test_snapshot.py`, `INT` = `tests/unit/test_evidence_integrity.py`, `HARD` = `tests/integration/test_snapshot_hardening.py` and `test_output_and_redaction_edges.py`, `ARCH` = `tests/unit/test_architecture.py`.
 
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
@@ -26,9 +26,29 @@ Test files: `SNAP` = `tests/integration/test_snapshot.py`, `INT` = `tests/unit/t
 | 14 | Existing and new deterministic tests pass | Tested | See [Reproduce](#reproduce-offline) |
 | 15 | Docs, threat model, and architecture match the code and its limits | Reviewed | THREAT_MODEL T9, T10, T16–T22; ARCHITECTURE; EVIDENCE_INTEGRITY |
 
-Controls were also checked by removing them one at a time in a scratch copy (45 removals): each makes at least one test fail.
+Controls were also checked by removing them one at a time in a scratch copy (60 removals): each makes at least one test fail.
 
 An independent review on 2026-12-21 found nine defects, including one device's odd data aborting the whole run, and a corrupt byte not being reported as an integrity failure. All are fixed, with regressions in `test_snapshot_hardening.py`. A tenth was found while preparing the live gate: Unicon wraps a command timeout in `SubCommandFailure`, which AVI reported as `unexpected` instead of `timeout` (`test_wrapped_command_timeout_is_a_timeout`).
+
+## Review record
+
+| Review | Code reviewed | Result |
+|---|---|---|
+| First independent review, 2026-12-21 | before `d296567` | Nine defects; fixed in `d296567` |
+| Targeted review of those fixes, 2026-12-21 | `d812f8e` | All nine reproduced on the parent, confirmed fixed, and each has a regression test that fails when the fix is reverted. Seven smaller gaps in the same classes; fixed in `d7463ef` |
+| Command timeout reported as `unexpected`, found while writing the live gate | `40cf307` | Fixed in `2f73867` |
+
+The fixes in `2f73867` and `d7463ef` have regression tests and removal checks, but no separate independent review.
+
+**One failure never loses another device's evidence, and partial is never complete.** The targeted reviewer's randomized test ran on `d7463ef` (Linux x86-64, Python 3.12, 2026-12-21). Each run used 2 to 8 devices with a mix of success, failures, exceptions, hostile data, and wrong-device answers. About 60% then had rows deleted or edited without recomputed hashes.
+
+| Seed | Runs | Violations |
+|---|---|---|
+| 20261221 | 704 | 0 |
+| 5 | 722 | 0 |
+| 77 | 716 | 0 |
+
+The same script finds violations in the code before the first fixes. It simulates devices, so the [live gate](#live-lab-gate) still has to confirm this on real ones.
 
 ## Reproduce offline
 
@@ -38,7 +58,7 @@ git checkout episode-02-network-state      # until an ep02 tag exists
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
 cp .env.example .env
-pytest                                     # expected: 382 passed, 11 skipped
+pytest                                     # expected: 418 passed, 11 skipped
 ```
 
 Then follow the demos in [WALKTHROUGH.md](WALKTHROUGH.md).
