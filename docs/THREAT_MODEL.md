@@ -41,7 +41,7 @@
 | T9 | Hung or unreachable device stalls AVI | TB4 | Connection timeout; a typed `CollectionError` is recorded as evidence | `test_collector_fixture.py` |
 | T10a | `INSERT OR REPLACE` overwrites an evidence row, via an existing ID **or an existing explicit rowid with a new ID** (REPLACE skips DELETE triggers; both **verified 2026-12-06**) | Evidence store | `BEFORE INSERT` trigger aborts when the ID or the rowid already exists, for any connection; `ON CONFLICT DO UPDATE` hits the UPDATE trigger | `test_evidence_requirements.py`, `test_review_round2.py` (rowid, upsert) |
 | T10b | Evidence store fails (disk full, locked, corrupt) and AVI carries on as if recorded | Evidence store | `EvidenceWriteError` stops the run; nothing is collected without a recorded authorization decision; unrecorded results are withheld; the operator is told evidence wasn't persisted | `test_evidence_requirements.py` |
-| T10 | Evidence silently altered after the fact | Evidence store | SQLite triggers reject `UPDATE`/`DELETE`; sha256 of each payload stored and re-checked on read. Detects corruption and casual edits; **not** a determined local attacker (accepted risk below). | `test_evidence.py`, `test_cli.py::test_tampered_evidence_exits_with_integrity_code` |
+| T10 | Evidence silently altered after the fact | Evidence store | SQLite triggers reject `UPDATE`/`DELETE`; sha256 of each payload stored and re-checked on read (the payload only. Edits to other columns, such as `device`, `source`, and `collected_at`, and deleted rows aren't detected; metadata coverage is planned for Ep02). Detects corruption and casual edits; **not** a determined local attacker (accepted risk below). | `test_evidence.py`, `test_cli.py::test_tampered_evidence_exits_with_integrity_code` |
 | T11 | Credentials leak via the evidence store or logs | Evidence store | Payloads come from typed contracts with no credential fields; a `Redactor` masks the configured password (literal, repr and JSON forms) and `password:`/`token=` assignments in everything stored | `test_workflow.py::test_secret_never_persisted_or_sent_to_model` |
 | T11b | Operator pastes a credential into a request | TB1/TB2 | Request redacted before it reaches the model or the evidence store | `test_security_scenarios.py::test_credentials_pasted_by_operator_are_masked_everywhere` |
 | T12 | Credentials committed to git | Repo | `.env` gitignored; `.env.example` has placeholders; lab passwords are lab-only and documented as such | `.gitignore`; review |
@@ -54,12 +54,12 @@
 
 - **Lab credentials are weak and in the startup config** (`lab/containerlab/configs/*.cfg`). They exist only inside a local lab network. Never reuse them.
 - **The evidence DB is a local file.** An attacker with filesystem access can drop the triggers, edit rows and recompute hashes, or delete rows. Append-only triggers and hashes stop accidents and detect corruption, not a determined local attacker. A keyed or chained hash is tracked.
-- **Unicon session logging is unverified.** Unicon may write session logs locally; whether the password prompt is masked must be checked at the live-lab gate.
+- **Unicon session logs hold device output and are never deleted automatically.** They're kept private (directory 0700, files 0600), and contained no credentials when checked on 2026-12-08 ([LAB_SETUP.md](LAB_SETUP.md#session-logs-unicon)).
 - **No operator authentication.** The CLI runs as the local user. Identity enters with MCP (Ep07) and approvals (Ep08).
 - **Residual screen gaps (pinned by `test_known_gap_*`).** Past participles and passive phrasings ("the session should be cleared", "get it disabled") aren't matched, because the same forms are common in reads ("is BGP enabled?"). Those rely on the model's classification, and ultimately on the policy, which can only allow two read tools. The worst case is a misleading **read**, never a change.
 - **Redaction limits.** Pattern-based: an unconfigured secret pasted without a keyword isn't recognized. With overlapping configured secrets a fragment can survive. Secrets under 6 characters are masked only as whole tokens.
 - **Intent checks are heuristics.** The change-language screen has false positives ("the *set* of peers" is refused) and can't catch every change phrased without those verbs; the model's classification is probabilistic. Neither is an authorization boundary. The policy is, and it only allows the two read tools.
-- **The device-side role is unverified** until a live cEOS node enforces it (LIVE_LAB_ACCEPTANCE step 7).
+- **The device-side role is verified on one platform only** (cEOS-lab 4.32.0F, 2026-12-08, LIVE_LAB_ACCEPTANCE step 7). Another EOS version could match role rules differently.
 
 ## Threats deferred to later episodes
 

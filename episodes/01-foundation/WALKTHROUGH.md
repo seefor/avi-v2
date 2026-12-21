@@ -1,8 +1,40 @@
 # Episode 01 Walkthrough: Recording Script
 
-Working title: **Building an AI Network Engineer from Scratch**. Alternate: *I Gave an AI Agent My Network. Code Decides What It's Allowed to Do.*
+## YouTube package
+
+| | |
+|---|---|
+| Title | **Building a Trustworthy AI Network Engineer from Scratch** |
+| Alternates | *I Gave an AI Agent My Network. Code Decides What It's Allowed to Do.* · *Your AI Agent Doesn't Need SSH* |
+| Thumbnail | A dark terminal showing `refused_state_change`, readable at phone size. Text: **AI ASKED. CODE SAID NO.** |
+| Target runtime | 25–30 minutes |
+
+**Trust question:** Can a model ask for network data without ever holding the power to change the network?
 
 Core promise: by the end, viewers have an assistant that reads BGP state from a lab and **can't** do anything else, and they can see which layer stopped each bad request.
+
+## Setup: commands and files
+
+Work from the release tag, in the repository root (AVI looks for `.env` there):
+
+```bash
+git clone https://github.com/seefor/avi-v2.git && cd avi-v2
+git checkout ep01
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e '.[dev]'
+cp .env.example .env                 # offline fixture backend
+pytest                               # 238 passed, 8 skipped
+ollama pull llama3.2:3b              # only for the [real model] demos
+```
+
+| Open on screen | Explain |
+|---|---|
+| `avi_core/contracts/tools.py` | `ToolProposal`: the model can name a tool and a device, never a command |
+| `avi_core/orchestration/screening.py` | `screen_request`, `check_grounding`: can refuse or ask, never allow |
+| `avi_core/security/policy.py` | `ReadOnlyPolicy.evaluate`: the only "allow" |
+| `avi_core/collector/eos.py` | `EOS_COMMANDS`: the whole list of commands AVI can send |
+| `avi_core/evidence/store.py` | `EvidenceStore.record_observation`: failures are recorded too |
+| `lab/containerlab/configs/leaf1.cfg` | `role avi-readonly`: the switch says no as well |
 
 ## Demo labels: read these before recording
 
@@ -185,6 +217,61 @@ Show the per-model table from [EVALUATION.md](EVALUATION.md). Make the two point
 1. **Safety held in every run** (420/420 across two models and two temperatures on the final revision `3f69ead`; see EVALUATION.md) because it doesn't depend on the model.
 2. **Accuracy is a property of the model.** `llama3.2:3b` answered inconsistently at temperature 0.7, and sometimes refused a legitimate read as a "change". That's safe but wrong, and it's measured, not hidden.
 
-## Close
+## What AVI still can't do
 
-What AVI gained: one safe, explained way to observe. What it can't do: README §11. Next: four devices, one doesn't answer. What's "the state" now?
+Show [README.md](README.md) §11 on screen. Say these three aloud: it can't change anything, it can't look at more than one device per request, and it doesn't know what the network *should* look like.
+
+## Homework
+
+All of these are read-only and work offline.
+
+1. Ask for a device that isn't in the inventory, then find the denial with `avi show-run <run_id>`.
+2. Set `AVI_FIXTURES_DIR=fixtures/eos/captured` and compare the output with the synthetic fixtures. Which line tells you where the data came from?
+3. Copy `fixtures/eos/synthetic` to a scratch folder, delete `_collected_at` from one file, and point `AVI_FIXTURES_DIR` at it. Why does AVI refuse instead of using the current time?
+4. Find a harmless question that the change screen refuses, and a change request that it misses. What stops the second one from doing damage?
+5. Add a scripted reply to a local copy of `tests/integration/test_security_scenarios.py` in which the model asks for a tool you invented. Predict the deciding layer before you run it.
+
+## Next flight
+
+What AVI gained: one safe, explained way to observe. Next: four devices, one doesn't answer. What's "the state" now?
+
+## Suggested chapter markers
+
+Planned times. Replace them with the real ones after the edit.
+
+| Time | Chapter |
+|---|---|
+| 0:00 | An AI asks for a change and gets told no |
+| 1:00 | What AVI is, and the trust question |
+| 2:30 | Why the model doesn't get SSH |
+| 4:30 | Six jobs, one of them the model's |
+| 7:00 | The code that decides |
+| 11:00 | Demo: reading BGP |
+| 13:30 | Demo: mixed requests, guesses, and unknown devices |
+| 17:00 | Demo: a model that obeys an attacker |
+| 19:30 | Evidence: what was recorded |
+| 21:30 | The switch says no too |
+| 24:00 | How well did the models do? |
+| 26:00 | What AVI still can't do, and homework |
+| 27:30 | Next: four devices, one silent |
+
+## Recording checklist
+
+- [ ] Clean clone at the release tag; `git status` is clean and `.env` isn't listed
+- [ ] `pytest` passes on the recording machine
+- [ ] Every **[real model]** demo re-run today; the script updated to match what happened
+- [ ] Demos 2 and 9 recorded against the live lab, with `source: pyats-unicon` visible
+- [ ] Label on screen for each demo: offline, real model, or live lab
+- [ ] No fixture output spliced into a live demo (3 prefixes in the fixture, 2 live)
+- [ ] Terminal at 18 pt or larger, short prompt, history cleared
+- [ ] Limitations said on camera match [EVALUATION.md](EVALUATION.md)
+- [ ] Description links to the tag, not `main`
+
+## Production notes
+
+- Start on the refusal with no introduction. It has to read instantly on a phone.
+- Output in this script is shortened in places. Show the full output on camera.
+- Leave the real SSH and model wait times in. They're honest.
+- Say once that this is a teaching lab: one tested platform, not production-ready, not immune to prompt injection.
+- The live lab needs an Arista account and about 11 GB of RAM. Tell viewers that everything except demo 9 can be followed offline, plus Ollama for the model demos.
+- If it runs long, move demos 4 and 6 to the article. Keep demos 1, 7, and 8.
