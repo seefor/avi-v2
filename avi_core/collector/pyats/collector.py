@@ -58,11 +58,22 @@ def _default_loader(testbed: dict[str, Any]) -> Any:
 
 
 def _classify(exc: BaseException) -> CollectionErrorKind:
-    """Map a connection exception to an error kind.
+    """Map a device-library exception to an error kind.
 
-    Unicon/pyATS exception classes vary between versions, so this deliberately
-    matches on class names instead of importing specific types.
+    Unicon wraps a command timeout in ``SubCommandFailure``, so when the outer
+    exception says nothing specific, its explicit causes are checked too.
     """
+    current: BaseException | None = exc
+    while current is not None:
+        kind = _classify_one(current)
+        if kind != "unexpected":
+            return kind
+        current = current.__cause__
+    return "unexpected"
+
+
+def _classify_one(exc: BaseException) -> CollectionErrorKind:
+    """Classify by class name: Unicon/pyATS exception classes vary between versions."""
     name = type(exc).__name__.lower()
     if "timeout" in name:
         return "timeout"

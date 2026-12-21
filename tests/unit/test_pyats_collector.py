@@ -136,3 +136,29 @@ def test_session_log_is_private_even_when_connect_fails(inventory, tmp_path):
     with pytest.raises(CollectionError):
         collector.collect(AuthorizedToolCall(tool=ToolName.BGP_SUMMARY, device="leaf1"))
     assert oct(Path(device.connect_kwargs["logfile"]).stat().st_mode & 0o777) == "0o600"
+
+
+class SubCommandFailure(Exception):
+    """Named like Unicon's wrapper: ``raise SubCommandFailure(...) from err`` (unicon 26.11, Execute)."""
+
+
+@pytest.mark.parametrize(("cause", "kind"), [(TimeoutError("no prompt"), "timeout"), (None, "unexpected")])
+def test_wrapped_command_timeout_is_a_timeout(inventory, cause, kind):
+    failure = SubCommandFailure("Command execution failed", cause)
+    failure.__cause__ = cause
+    collector = _collector(inventory, FakeDevice(raise_on="execute", exc=failure))
+    with pytest.raises(CollectionError) as err:
+        collector.collect(AuthorizedToolCall(tool=ToolName.BGP_SUMMARY, device="leaf1"))
+    assert err.value.kind == kind
+
+
+def test_real_unicon_exceptions_are_classified():
+    errors = pytest.importorskip("unicon.core.errors", reason="needs the lab extra")
+    from avi_core.collector.pyats.collector import _classify
+
+    wrapped = errors.SubCommandFailure("Command execution failed")
+    wrapped.__cause__ = errors.TimeoutError("timeout occurred")
+    assert _classify(wrapped) == "timeout"
+    assert _classify(errors.CredentialsExhaustedError("x")) == "auth"
+    assert _classify(errors.ConnectionError("x")) == "unreachable"
+    assert _classify(errors.SubCommandFailure("x")) == "unexpected"
