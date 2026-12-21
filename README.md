@@ -97,4 +97,4 @@ This is an educational lab project. Don't point it at production networks. The l
 
 ## License
 
-MIT
+The license for this project hasn't been confirmed yet. Until a LICENSE file is published here, don't assume that any license applies, including the one named in `pyproject.toml`.
