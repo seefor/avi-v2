@@ -43,16 +43,17 @@ EXIT_CODES: dict[RunStatus, int] = {
 EXIT_CONFIG_ERROR = 1
 EXIT_INTEGRITY_ERROR = 5
 EXIT_INTERNAL_ERROR = 7
+EXIT_INTERRUPTED = 130  # the shell convention for Ctrl-C
 EXIT_NEEDS_ATTENTION = 8  # a snapshot with failed, stale, or questionable results
 
-# C0/C1 control characters, except tab. Model- and device-controlled text is
+# C0/C1 control characters, except tab and newline (``_safe`` handles newlines). Model- and device-controlled text is
 # printed to a terminal, so escape sequences in it must not reach the TTY.
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
 def _safe(value: object) -> str:
-    """Render untrusted text for a terminal."""
-    return _CONTROL_CHARS.sub("?", str(value))
+    """Render untrusted text on one terminal line, so it can't forge another."""
+    return _CONTROL_CHARS.sub("?", str(value).replace("\n", " "))
 
 
 def render(result: RunResult) -> str:
@@ -218,7 +219,7 @@ def _show_run(store: EvidenceStore, run_id: str) -> int:
     try:
         print(json.dumps(store.run_records(run_id), indent=2))
     except KeyError:
-        print(f"unknown run: {run_id}", file=sys.stderr)
+        print(f"unknown run: {_safe(run_id)}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     return 0
 
@@ -232,7 +233,7 @@ def _print_snapshot(snapshot: NetworkSnapshot, args: argparse.Namespace, setting
 
 
 def _snapshot(args: argparse.Namespace, settings: Settings, store: EvidenceStore) -> int:
-    workflow = build_snapshot_workflow(settings, store, lambda text: print(f"collecting {text}", file=sys.stderr))
+    workflow = build_snapshot_workflow(settings, store, lambda text: print(text, file=sys.stderr))
     devices = None if args.all else [name.strip() for name in args.devices.split(",") if name.strip()]
     run = workflow.collect(args.tool, devices, args.as_of)
     if run.snapshot is not None:
@@ -250,10 +251,10 @@ def _show_snapshot(args: argparse.Namespace, settings: Settings, store: Evidence
             store, args.run_id, now=datetime.now(UTC), max_age_s=settings.max_age_s, as_of=args.as_of
         )
     except KeyError:
-        print(f"unknown run: {args.run_id}", file=sys.stderr)
+        print(f"unknown run: {_safe(args.run_id)}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     except NotASnapshotError as exc:
-        print(exc, file=sys.stderr)
+        print(_safe(exc), file=sys.stderr)
         return EXIT_CONFIG_ERROR
     return _print_snapshot(snapshot, args, settings)
 
@@ -293,14 +294,17 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - one retur
         print(f"configuration error: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     except IntegrityError as exc:
-        print(f"EVIDENCE INTEGRITY ERROR: {exc}", file=sys.stderr)
+        print(f"EVIDENCE INTEGRITY ERROR: {_safe(exc)}", file=sys.stderr)
         return EXIT_INTEGRITY_ERROR
     except sqlite3.Error as exc:
-        print(f"evidence store error: {exc}", file=sys.stderr)
+        print(f"evidence store error: {_safe(exc)}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
+    except KeyboardInterrupt:
+        print("interrupted: results recorded so far are kept", file=sys.stderr)
+        return EXIT_INTERRUPTED
     except Exception as exc:  # noqa: BLE001 - last resort: never print an unredacted traceback
         redactor = build_redactor(settings) if "settings" in locals() else Redactor()
-        print(f"internal error: {redactor.text(f'{type(exc).__name__}: {exc}')}", file=sys.stderr)
+        print(f"internal error: {_safe(redactor.text(f'{type(exc).__name__}: {exc}'))}", file=sys.stderr)
         return EXIT_INTERNAL_ERROR
 
 

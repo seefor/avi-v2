@@ -117,7 +117,7 @@ def open_record(
     column added to the table without being sealed fails here instead of passing
     unprotected.
     """
-    if _digest(text) != digest:
+    if not isinstance(text, str) or _digest(text) != digest:
         raise IntegrityError("payload hash mismatch")
     try:
         document = json.loads(text)

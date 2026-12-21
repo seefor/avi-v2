@@ -152,6 +152,10 @@ def _audit_record(row: sqlite3.Row) -> dict[str, Any]:
     return {**columns, "integrity": record.coverage, "payload": record.payload}
 
 
+class UnstorablePayloadError(EvidenceWriteError):
+    """This one payload can't be stored. The store itself is working."""
+
+
 class EvidenceStore:
     """Append-only SQLite store for observations and audit events."""
 
@@ -162,6 +166,8 @@ class EvidenceStore:
         self._conn = sqlite3.connect(str(path))
         try:
             self._conn.row_factory = sqlite3.Row
+            # A corrupt byte must reach the hash check and fail there, not stop the read.
+            self._conn.text_factory = lambda raw: raw.decode("utf-8", "replace")
             self._conn.execute("PRAGMA foreign_keys = ON")
             self._conn.execute("PRAGMA recursive_triggers = ON")
             self._conn.executescript(_SCHEMA)
@@ -217,13 +223,16 @@ class EvidenceStore:
 
     def record_observation(self, run_id: str, collected: CollectedData, attempted_at: datetime | None = None) -> str:
         """Persist a successful collection and return its evidence id."""
-        payload = self._redactor.data({"data": collected.data.model_dump(mode="json"), "raw": collected.raw})
+        try:
+            payload = self._redactor.data({"data": collected.data.model_dump(mode="json"), "raw": collected.raw})
+        except RecursionError as exc:
+            raise UnstorablePayloadError("evidence not persisted: data is nested too deeply") from exc
         # Identity isn't secret, and a password that happens to equal it must not break the record.
         payload["data"]["device"] = collected.device
         try:
             restore_data(collected.tool.value, payload["data"])
         except (TypeError, ValueError) as exc:
-            raise EvidenceWriteError("evidence not persisted: redaction changed a typed field") from exc
+            raise UnstorablePayloadError("evidence not persisted: redaction changed a typed field") from exc
         return self._insert_observation(
             run_id=run_id,
             device=collected.device,
@@ -254,12 +263,18 @@ class EvidenceStore:
             payload=self._redactor.data({"message": error.message}),
         )
 
-    def record_audit(self, run_id: str, kind: AuditKind, payload: dict[str, Any]) -> str:
-        """Persist an audit event (model proposal, policy decision, or error)."""
+    def record_audit(
+        self, run_id: str, kind: AuditKind, payload: dict[str, Any], identity: dict[str, Any] | None = None
+    ) -> str:
+        """Persist an audit event (model proposal, policy decision, or error).
+
+        ``payload`` is redacted. ``identity`` isn't: pass only names the policy has
+        authorized, so a password that equals a device name can't break the record.
+        """
         event_id = f"aud-{uuid.uuid4().hex[:12]}"
         recorded_at = _now()
         columns = {"event_id": event_id, "run_id": run_id, "kind": kind, "recorded_at": recorded_at}
-        text, digest = self._seal(AUDIT_SCHEMA, columns, self._redactor.data(payload))
+        text, digest = self._seal(AUDIT_SCHEMA, columns, {**self._redactor.data(payload), **(identity or {})})
         self._write(
             "INSERT INTO audit_events (event_id, run_id, kind, recorded_at, payload_json, payload_sha256) "
             "VALUES (?, ?, ?, ?, ?, ?)",
@@ -385,7 +400,7 @@ class EvidenceStore:
         try:
             return seal(schema, meta, payload)
         except (TypeError, ValueError, RecursionError) as exc:
-            raise EvidenceWriteError(f"evidence not persisted: not canonical JSON: {type(exc).__name__}") from exc
+            raise UnstorablePayloadError(f"evidence not persisted: not canonical JSON: {type(exc).__name__}") from exc
 
     def _write(self, sql: str, params: tuple[Any, ...] | dict[str, Any]) -> None:
         try:

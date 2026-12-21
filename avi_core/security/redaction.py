@@ -28,10 +28,11 @@ MASK = "***"
 _SHORT_SECRET = 6
 
 _BEARER = re.compile(r"(?i)\bbearer\s+\S+")
+# Separator is two alternatives, not ``\s*(sep)?\s*``, which takes quadratic time on long whitespace.
 # keyword, separator, optional EOS encryption type (0/5/7/8a/9/sha512), value
 _ASSIGNMENT = re.compile(
     r"(?i)\b(passwords?|passwd|pwd|secret|token|api[_-]?key|community|authorization)\b"
-    r"(\s*(?:is|=|:)?\s*)((?:0|5|7|8a|9|sha512)\s+)?(\S+)"
+    r"(\s*(?:is|=|:)\s*|\s*)((?:0|5|7|8a|9|sha512)\s+)?(\S+)"
 )
 
 

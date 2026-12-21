@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Literal
 
 from avi_core.collector.base import Collector
@@ -97,7 +98,7 @@ def unexpected_errors_recorded(store: EvidenceStore, run_id: str) -> Iterator[No
     except EvidenceWriteError:
         raise
     except Exception as exc:
-        detail = {"type": type(exc).__name__, "message": str(exc)[:500]}
+        detail = {"type": type(exc).__name__, "message": str(exc)}
         try:
             store.record_audit(run_id, "unexpected_error", detail)
             store.record_audit(
@@ -253,16 +254,17 @@ class ObserveWorkflow:
         self._store.record_audit(run_id, "policy_decision", decision.model_dump())
         if call is None:
             return RunResult(run_id, "rejected", decision.reason, "policy", proposal=proposal, decision=decision)
+        attempted_at = datetime.now(UTC)
         try:
             collected = self._collector.collect(call)
         except CollectionError as exc:
-            evidence_id = self._store.record_collection_error(run_id, exc, self._collector.source)
+            evidence_id = self._store.record_collection_error(run_id, exc, self._collector.source, attempted_at)
             return RunResult(
                 run_id, "collection_error", self._redactor.text(str(exc)), "collector",
                 proposal=proposal, decision=decision, evidence_id=evidence_id,
             )
         # If this write fails, EvidenceWriteError propagates and the result is withheld.
-        evidence_id = self._store.record_observation(run_id, collected)
+        evidence_id = self._store.record_observation(run_id, collected, attempted_at)
         return RunResult(
             run_id, "observed", "ok", "collector",
             proposal=proposal, decision=decision, collected=collected, evidence_id=evidence_id,

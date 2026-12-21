@@ -16,7 +16,7 @@ from typing import Literal
 from avi_core.collector.base import Collector
 from avi_core.contracts.observation import CollectedData, CollectionError, evidence_kind
 from avi_core.contracts.state import NetworkSnapshot
-from avi_core.evidence.store import EvidenceStore, EvidenceWriteError
+from avi_core.evidence.store import EvidenceStore, EvidenceWriteError, UnstorablePayloadError
 from avi_core.observability.state import AsOfNotAllowedError, load_snapshot
 from avi_core.orchestration.workflow import unexpected_errors_recorded
 from avi_core.security.policy import AuthorizedToolCall, ReadOnlyPolicy
@@ -72,6 +72,7 @@ class SnapshotWorkflow:
             return SnapshotRun(
                 None, "evidence_unavailable", f"Nothing was run: the evidence store is unavailable ({exc})."
             )
+        self._progress(f"run {run_id}")  # first, so an interrupted run can still be opened
         try:
             with unexpected_errors_recorded(self._store, run_id):
                 refusal, calls = self._authorize(run_id, tool, requested)
@@ -79,10 +80,10 @@ class SnapshotWorkflow:
                     self._store.record_audit(run_id, "outcome", {"status": "rejected", "message": refusal})
                     return SnapshotRun(run_id, "rejected", refusal)
                 for number, call in enumerate(calls, start=1):
-                    self._progress(f"{call.device} ({number}/{len(calls)})")
+                    self._progress(f"collecting {call.device} ({number}/{len(calls)})")
                     self._collect_one(run_id, call)
                 self._store.record_audit(
-                    run_id, "outcome", {"status": "collected", "manifest": self._store.manifest(run_id)}
+                    run_id, "outcome", {"status": "collected"}, {"manifest": self._store.manifest(run_id)}
                 )
         except EvidenceWriteError as exc:
             return SnapshotRun(
@@ -102,7 +103,8 @@ class SnapshotWorkflow:
         calls, denials = [], []
         for device in requested:
             decision, call = self._policy.evaluate(tool, device)
-            self._store.record_audit(run_id, "policy_decision", decision.model_dump())
+            authorized = None if call is None else {"requested_tool": call.tool.value, "requested_device": call.device}
+            self._store.record_audit(run_id, "policy_decision", decision.model_dump(), authorized)
             if call is None:
                 denials.append(decision.reason)
             else:
@@ -111,7 +113,7 @@ class SnapshotWorkflow:
             reasons = "; ".join(dict.fromkeys(denials))
             return self._redactor.text(f"nothing was collected: {reasons}"), []
         self._store.record_audit(
-            run_id, "collection_scope", {"tool": tool, "devices": requested, "max_devices": self._max_devices}
+            run_id, "collection_scope", {"max_devices": self._max_devices}, {"tool": tool, "devices": requested}
         )
         return None, calls
 
@@ -129,7 +131,11 @@ class SnapshotWorkflow:
             )
             self._store.record_collection_error(run_id, error, self._collector.source, attempted_at)
             return
-        self._store.record_observation(run_id, collected, attempted_at)
+        try:
+            self._store.record_observation(run_id, collected, attempted_at)
+        except UnstorablePayloadError as exc:  # this device's data is the problem; a real store failure still stops
+            error = CollectionError("parse", call.device, call.tool.value, str(exc), collected.source)
+            self._store.record_collection_error(run_id, error, self._collector.source, attempted_at)
 
     @staticmethod
     def _checked(call: AuthorizedToolCall, collected: CollectedData) -> CollectedData:

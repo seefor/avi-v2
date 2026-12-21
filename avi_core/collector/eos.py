@@ -10,6 +10,7 @@ supply command text.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -100,6 +101,28 @@ def _reject_constant(name: str) -> None:
     raise ValueError(f"{name} is not valid JSON")
 
 
+def _finite(text: str) -> float:
+    """Refuse numbers like ``1e999``, which Python would silently read as infinity."""
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("a number is out of range")
+    return value
+
+
+def _describe(exc: Exception) -> str:
+    """Say which field failed and why, without quoting the input.
+
+    Pydantic shortens quoted input before anything can redact it, which could
+    leave part of a secret behind.
+    """
+    if isinstance(exc, ValidationError):
+        return "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
+            for error in exc.errors(include_input=False, include_url=False, include_context=False)
+        )
+    return str(exc)
+
+
 def decode_json(device: str, tool: ToolName, text: str) -> dict[str, Any]:
     """Decode device output as a JSON object, or raise a parse ``CollectionError``.
 
@@ -108,10 +131,10 @@ def decode_json(device: str, tool: ToolName, text: str) -> dict[str, Any]:
     """
     first_line = text.strip().splitlines()[0] if text.strip() else ""
     if first_line.startswith(EOS_AUTHORIZATION_DENIED):
-        raise CollectionError("auth", device, tool.value, f"device refused the command: {first_line[:120]}")
+        raise CollectionError("auth", device, tool.value, f"device refused the command: {first_line}")
     try:
-        doc = json.loads(text, parse_constant=_reject_constant)
-    except ValueError as exc:
+        doc = json.loads(text, parse_constant=_reject_constant, parse_float=_finite)
+    except (ValueError, RecursionError) as exc:
         raise CollectionError("parse", device, tool.value, f"output is not JSON: {exc}") from exc
     if not isinstance(doc, dict):
         raise CollectionError("parse", device, tool.value, "output is not a JSON object")
@@ -124,5 +147,5 @@ def normalize(device: str, tool: ToolName, doc: dict[str, Any]) -> BgpSummary | 
         return _PARSERS[tool](device, doc)
     except (KeyError, TypeError, ValueError, AttributeError, RecursionError, ValidationError) as exc:
         raise CollectionError(
-            "parse", device, tool.value, f"unexpected EOS output shape: {type(exc).__name__}: {exc}"
+            "parse", device, tool.value, f"unexpected EOS output shape: {type(exc).__name__}: {_describe(exc)}"
         ) from exc
