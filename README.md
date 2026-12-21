@@ -92,4 +92,4 @@ This is an educational lab project. Don't point it at production networks. The l
 
 ## License
 
-MIT
+[MIT](LICENSE)
