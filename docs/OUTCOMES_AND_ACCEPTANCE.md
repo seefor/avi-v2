@@ -4,7 +4,7 @@
 
 ## Mission and audience
 
-AVI-v2 is an open-source, educational reference implementation of governed agentic network operations. It teaches network engineers to **build, evaluate, integrate, and safely adopt** AI agents, including agent platforms they didn't write.
+AVI-v2 is an educational reference implementation of governed agentic network operations. It teaches network engineers to **build, evaluate, integrate, and safely adopt** AI agents, including agent platforms they didn't write.
 
 | Audience | What they come for |
 |---|---|
