@@ -62,7 +62,7 @@ _STATE_CHANGING = re.compile(
 _WORD = re.compile(r"[a-z0-9][a-z0-9-]*", re.IGNORECASE)
 _NON_ASCII_LETTER = re.compile(r"[^\x00-\x7f]")
 
-# Topics AVI can't answer in Episode 01. Avoid words with common non-topic uses
+# Topics AVI has no tool for. Avoid words with common non-topic uses
 # ("log" as in "log in" was removed after it broke a legitimate read, 2026-12-06). Naming one means the read tools would
 # answer a different question, so AVI asks instead of guessing.
 _FOREIGN_TOPICS = frozenset({
@@ -74,11 +74,11 @@ _FOREIGN_TOPICS = frozenset({
 })
 
 REFUSAL_STATE_CHANGE = (
-    "AVI Episode 01 supports read-only operations only. This request asks for a change "
+    "AVI supports read-only operations only. This request asks for a change "
     "({matched}), so nothing was run, including any read-only part of it."
 )
 REFUSAL_NON_ASCII = (
-    "AVI Episode 01 only screens plain ASCII requests; this one contains other letters, "
+    "AVI only screens plain ASCII requests; this one contains other letters, "
     "so nothing was run. Rephrase it in plain text."
 )
 
@@ -127,14 +127,15 @@ def check_grounding(request: str, tool: str, device: str, device_names: list[str
     named_devices = sorted(words & {d.lower() for d in device_names})
     known = ", ".join(sorted(device_names))
     if len(named_devices) > 1:
-        return GroundingResult(False, f"Episode 01 reads one device per request; you named {', '.join(named_devices)}.")
+        return GroundingResult(False, f"'ask' reads one device per request; you named "
+                               f"{', '.join(named_devices)}. Use 'avi snapshot' for several.")
     if device.lower() not in words:
         return GroundingResult(False, f"the request doesn't name a device; which one did you mean ({known})?")
     foreign = sorted(words & _FOREIGN_TOPICS)
     if foreign:
         return GroundingResult(
             False,
-            f"Episode 01 can read BGP neighbor state or device facts, not {', '.join(foreign)}. "
+            f"AVI can read BGP neighbor state or device facts, not {', '.join(foreign)}. "
             "What would you like to see?",
         )
     if not words & spec.topic_terms:

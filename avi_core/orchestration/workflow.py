@@ -1,4 +1,4 @@
-"""The Episode 01 observe workflow.
+"""The single-device observe workflow (Episode 01).
 
 A fixed, deterministic sequence. No loop, no retries, no second tool call:
 
@@ -85,6 +85,29 @@ class RunResult:
         }
 
 
+@contextmanager
+def unexpected_errors_recorded(store: EvidenceStore, run_id: str) -> Iterator[None]:
+    """Fail closed: an unanticipated error is recorded, closed with an outcome, then propagates.
+
+    If recording itself fails, the EvidenceWriteError is chained to the original
+    error so the caller can report both.
+    """
+    try:
+        yield
+    except EvidenceWriteError:
+        raise
+    except Exception as exc:
+        detail = {"type": type(exc).__name__, "message": str(exc)[:500]}
+        try:
+            store.record_audit(run_id, "unexpected_error", detail)
+            store.record_audit(
+                run_id, "outcome", {"status": "unexpected_error", "decided_by": None, **detail}
+            )
+        except EvidenceWriteError as write_error:
+            raise write_error from exc
+        raise
+
+
 class ObserveWorkflow:
     """Coordinates screening, planner, policy, collector, and evidence for one request."""
 
@@ -130,7 +153,7 @@ class ObserveWorkflow:
                 f"Nothing was run: the evidence store is unavailable ({exc}).", "evidence_store",
             )
         try:
-            with self._unexpected_errors_recorded(run_id):
+            with unexpected_errors_recorded(self._store, run_id):
                 result = body(run_id)
                 self._store.record_audit(run_id, "outcome", self._outcome_payload(result))
             return result
@@ -153,28 +176,6 @@ class ObserveWorkflow:
             "requested_tool": result.decision.requested_tool if result.decision else None,
             "requested_device": result.decision.requested_device if result.decision else None,
         }
-
-    @contextmanager
-    def _unexpected_errors_recorded(self, run_id: str) -> Iterator[None]:
-        """Fail closed: an unanticipated error is recorded, closed with an outcome, then propagates.
-
-        If recording itself fails, the EvidenceWriteError is chained to the original
-        error so ``_run`` can report both.
-        """
-        try:
-            yield
-        except EvidenceWriteError:
-            raise
-        except Exception as exc:
-            detail = {"type": type(exc).__name__, "message": str(exc)[:500]}
-            try:
-                self._store.record_audit(run_id, "unexpected_error", detail)
-                self._store.record_audit(
-                    run_id, "outcome", {"status": "unexpected_error", "decided_by": None, **detail}
-                )
-            except EvidenceWriteError as write_error:
-                raise write_error from exc
-            raise
 
     # --- steps ---------------------------------------------------------------------
 

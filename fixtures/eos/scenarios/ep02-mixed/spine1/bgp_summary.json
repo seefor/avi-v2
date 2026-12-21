@@ -1,0 +1,17 @@
+{
+  "_provenance": "synthetic",
+  "_note": "Hand-written Episode 02 practice scenario. Not device output.",
+  "_eos_version": "4.32.0F (assumed)",
+  "_collected_at": "2026-12-06T00:09:40+00:00",
+  "_command": "show ip bgp summary | json",
+  "output": {
+    "vrfs": {
+      "default": {
+        "vrf": "default",
+        "routerId": "10.255.0.1",
+        "asn": "65000",
+        "peers": "unavailable"
+      }
+    }
+  }
+}

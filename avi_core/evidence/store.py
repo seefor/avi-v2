@@ -61,6 +61,7 @@ AuditKind = Literal[
     "planning_error",
     "grounding_check",
     "policy_decision",
+    "collection_scope",
     "unexpected_error",
     "outcome",
 ]
@@ -204,7 +205,7 @@ class EvidenceStore:
         """Close the underlying connection."""
         self._conn.close()
 
-    def start_run(self, mode: Literal["ask", "observe"], request: str | None) -> str:
+    def start_run(self, mode: Literal["ask", "observe", "snapshot"], request: str | None) -> str:
         """Create a run and return its id."""
         run_id = f"run-{uuid.uuid4().hex[:12]}"
         stored_request = None if request is None else self._redactor.text(request)
@@ -285,6 +286,16 @@ class EvidenceStore:
             for row in self._conn.execute(_SELECT_OBSERVATIONS + " WHERE run_id = ? ORDER BY rowid", (run_id,))
         ]
         return {"run": dict(run), "audit": audit, "observations": observations}
+
+    def verified_audit(self, run_id: str) -> list[dict[str, Any]]:
+        """A run's audit events, all with full coverage. Raises ``IntegrityError`` if any isn't."""
+        if self._conn.execute(_SELECT_RUN, (run_id,)).fetchone() is None:
+            raise KeyError(run_id)
+        audit = [_audit_record(row) for row in self._conn.execute(_SELECT_AUDIT, (run_id,))]
+        legacy = [event["event_id"] for event in audit if event["integrity"] != "full"]
+        if legacy:
+            raise IntegrityError(f"{legacy[0]}: legacy audit record: metadata isn't covered by its hash")
+        return audit
 
     def verified_observations(self, run_id: str) -> list[VerifiedObservation | RejectedObservation]:
         """Every observation of a run, each either fully verified or explicitly rejected with a reason."""

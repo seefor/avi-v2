@@ -86,6 +86,7 @@ class VerifiedObservation:
     error_kind: str | None
     error_message: str | None
     data: BgpSummary | DeviceFacts | None
+    sha256: str
 
 
 @dataclass(frozen=True)
@@ -177,6 +178,7 @@ def verified_observation(columns: Mapping[str, Any], text: str, digest: str) -> 
             error_kind=columns["error_kind"],
             error_message=None if ok else str(record.payload["message"]),
             data=restore_data(columns["tool"], record.payload["data"]) if ok else None,
+            sha256=digest,
         )
     except (KeyError, TypeError, ValueError) as exc:  # pydantic's ValidationError is a ValueError
         detail = "contract validation failed" if isinstance(exc, ValidationError) else str(exc)

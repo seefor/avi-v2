@@ -13,17 +13,21 @@ import re
 import sqlite3
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from pydantic import ValidationError
 
 from avi_core.config import Settings
 from avi_core.contracts.bgp import BgpSummary
 from avi_core.contracts.facts import DeviceFacts
+from avi_core.contracts.state import DeviceResult, NetworkSnapshot
 from avi_core.contracts.tools import TOOL_CATALOG
-from avi_core.evidence.store import EvidenceStore, IntegrityError
+from avi_core.evidence.integrity import IntegrityError
+from avi_core.evidence.store import EvidenceStore
+from avi_core.observability.state import AsOfNotAllowedError, NotASnapshotError, load_snapshot
 from avi_core.orchestration.workflow import RunResult, RunStatus
 from avi_core.security.redaction import Redactor
-from avi_core.wiring import ConfigError, build_redactor, build_workflow
+from avi_core.wiring import ConfigError, build_redactor, build_snapshot_workflow, build_workflow
 
 EXIT_CODES: dict[RunStatus, int] = {
     "observed": 0,
@@ -39,6 +43,7 @@ EXIT_CODES: dict[RunStatus, int] = {
 EXIT_CONFIG_ERROR = 1
 EXIT_INTEGRITY_ERROR = 5
 EXIT_INTERNAL_ERROR = 7
+EXIT_NEEDS_ATTENTION = 8  # a snapshot with failed, stale, or questionable results
 
 # C0/C1 control characters, except tab. Model- and device-controlled text is
 # printed to a terminal, so escape sequences in it must not reach the TTY.
@@ -106,8 +111,76 @@ def _render_data(data: BgpSummary | DeviceFacts) -> list[str]:
     return out
 
 
+def render_snapshot(snapshot: NetworkSnapshot) -> str:
+    """Human-readable snapshot. Coverage and age come before any network state."""
+    kinds = sorted({d.evidence_kind for d in snapshot.devices if d.evidence_kind})
+    lines = [
+        f"run:      {snapshot.run_id}",
+        f"status:   {snapshot.status}",
+        f"tool:     {snapshot.tool.value}",
+        f"coverage: {snapshot.answered} of {snapshot.requested} devices answered; "
+        f"{snapshot.usable} usable (valid and at most {snapshot.max_age_seconds}s old)",
+        f"as of:    {snapshot.as_of.isoformat()}",
+        f"evidence: {', '.join(kinds) or 'none'}",
+    ]
+    if kinds and "live" not in kinds:
+        lines.append("          ⚠ recorded fixture data, NOT live device observations")
+    lines += [f"finding:  {_safe(finding)}" for finding in snapshot.findings]
+    lines += ["", f"  {'device':<10}{'outcome':<19}{'freshness':<14}{'age':<12}{'evidence':<18}data"]
+    lines += [line for device in snapshot.devices for line in _render_device(device)]
+    if snapshot.status == "invalid":
+        lines += ["", "Totals withheld: this run's evidence can't be trusted."]
+    elif snapshot.tool.value == "bgp_summary":
+        usable = [d.data for d in snapshot.devices if d.usable and isinstance(d.data, BgpSummary)]
+        lines += ["", f"BGP peers established: {sum(d.established_peers for d in usable)}"
+                      f"/{sum(d.total_peers for d in usable)} "
+                      f"on {len(usable)} of {snapshot.requested} devices"]
+    return "\n".join(lines)
+
+
+def _age(seconds: float | None) -> str:
+    return "-" if seconds is None else f"{seconds:.0f}s"
+
+
+def _render_device(result: DeviceResult) -> list[str]:
+    if isinstance(result.data, BgpSummary):
+        summary = (f"{result.data.established_peers}/{result.data.total_peers} peers established"
+                   if result.data.bgp_running else "BGP is not running")
+    elif isinstance(result.data, DeviceFacts):
+        summary = f"{_safe(result.data.model)} EOS {_safe(result.data.software_version)}"
+    else:
+        summary = _safe(result.detail or "-")
+    lines = [f"  {_safe(result.device):<10}{result.outcome:<19}{result.freshness or '-':<14}"
+             f"{_age(result.age_seconds):<12}{result.evidence_id or '-':<18}{summary}"]
+    if result.last_known is not None:
+        known = result.last_known
+        lines.append(f"  {'':<10}last known, NOT from this run: {known.evidence_id}, "
+                     f"{known.freshness}, {_age(known.age_seconds)} old")
+    if result.last_known_problem is not None:
+        lines.append(f"  {'':<10}last known result can't be trusted: {_safe(result.last_known_problem)}")
+    return lines
+
+
+def _snapshot_exit_code(snapshot: NetworkSnapshot) -> int:
+    if snapshot.status == "invalid":
+        return EXIT_INTEGRITY_ERROR
+    if snapshot.status == "failed":
+        return EXIT_CODES["collection_error"]
+    return 0 if snapshot.clean else EXIT_NEEDS_ATTENTION
+
+
 def _result_json(result: RunResult, redactor: Redactor) -> str:
     return json.dumps(redactor.data(result.to_dict()), indent=2)
+
+
+def _moment(value: str) -> datetime:
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"not an ISO 8601 time: {value!r}") from exc
+    if moment.tzinfo is None:
+        raise argparse.ArgumentTypeError("the time needs a timezone, for example 2026-12-06T00:10:00+00:00")
+    return moment
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -125,6 +198,18 @@ def _parser() -> argparse.ArgumentParser:
     show = sub.add_parser("show-run", help="show every evidence and audit record for a run")
     show.add_argument("run_id")
 
+    snapshot = sub.add_parser("snapshot", help="run one tool on several devices, one at a time (no model)")
+    snapshot.add_argument("--tool", required=True)
+    scope = snapshot.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--all", action="store_true", help="every inventory device")
+    scope.add_argument("--devices", help="comma-separated device names")
+
+    show_snapshot = sub.add_parser("show-snapshot", help="rebuild a snapshot from its stored evidence")
+    show_snapshot.add_argument("run_id")
+    for command in (snapshot, show_snapshot):
+        command.add_argument("--as-of", type=_moment, metavar="TIME",
+                             help="judge age at this time (ISO 8601 with timezone); recorded evidence only")
+
     sub.add_parser("tools", help="list approved tools")
     return parser
 
@@ -138,9 +223,48 @@ def _show_run(store: EvidenceStore, run_id: str) -> int:
     return 0
 
 
+def _print_snapshot(snapshot: NetworkSnapshot, args: argparse.Namespace, settings: Settings) -> int:
+    if args.json:
+        print(json.dumps(build_redactor(settings).data(snapshot.model_dump(mode="json")), indent=2))
+    else:
+        print(render_snapshot(snapshot))
+    return _snapshot_exit_code(snapshot)
+
+
+def _snapshot(args: argparse.Namespace, settings: Settings, store: EvidenceStore) -> int:
+    workflow = build_snapshot_workflow(settings, store, lambda text: print(f"collecting {text}", file=sys.stderr))
+    devices = None if args.all else [name.strip() for name in args.devices.split(",") if name.strip()]
+    run = workflow.collect(args.tool, devices, args.as_of)
+    if run.snapshot is not None:
+        return _print_snapshot(run.snapshot, args, settings)
+    if args.json:
+        print(json.dumps({"run_id": run.run_id, "status": run.status, "message": run.message}, indent=2))
+    else:
+        print(f"run:      {run.run_id or '(not recorded)'}\nstatus:   {run.status}\nresult:   {_safe(run.message)}")
+    return EXIT_CODES[run.status]
+
+
+def _show_snapshot(args: argparse.Namespace, settings: Settings, store: EvidenceStore) -> int:
+    try:
+        snapshot = load_snapshot(
+            store, args.run_id, now=datetime.now(UTC), max_age_s=settings.max_age_s, as_of=args.as_of
+        )
+    except KeyError:
+        print(f"unknown run: {args.run_id}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    except NotASnapshotError as exc:
+        print(exc, file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    return _print_snapshot(snapshot, args, settings)
+
+
 def _run(args: argparse.Namespace, settings: Settings, store: EvidenceStore) -> int:
     if args.command == "show-run":
         return _show_run(store, args.run_id)
+    if args.command == "snapshot":
+        return _snapshot(args, settings, store)
+    if args.command == "show-snapshot":
+        return _show_snapshot(args, settings, store)
     workflow = build_workflow(settings, store, with_model=args.command == "ask")
     result = workflow.ask(args.request) if args.command == "ask" else workflow.observe(args.tool, args.device)
     print(_result_json(result, build_redactor(settings)) if args.json else render(result))
@@ -165,7 +289,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - one retur
             return EXIT_CODES["evidence_unavailable"]
         with store:
             return _run(args, settings, store)
-    except (ConfigError, ValidationError) as exc:
+    except (ConfigError, ValidationError, AsOfNotAllowedError) as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     except IntegrityError as exc:

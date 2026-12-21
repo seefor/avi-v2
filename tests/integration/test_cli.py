@@ -2,11 +2,13 @@ import json
 
 import pytest
 
+from avi_core.config import Settings
 from avi_core.presentation import cli
 
 
 @pytest.fixture(autouse=True)
 def offline_env(tmp_path, monkeypatch):
+    monkeypatch.setitem(Settings.model_config, "env_file", None)  # ignore a developer's own .env
     monkeypatch.setenv("AVI_COLLECTOR_BACKEND", "fixture")
     monkeypatch.setenv("AVI_EVIDENCE_DB", str(tmp_path / "evidence.db"))
     monkeypatch.chdir(tmp_path)  # paths must resolve against the project, not the CWD

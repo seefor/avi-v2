@@ -1,0 +1,7 @@
+{
+  "_provenance": "synthetic",
+  "_note": "Hand-written Episode 02 practice scenario. Not device output.",
+  "_collected_at": "2026-12-06T00:09:50+00:00",
+  "_command": "show ip bgp summary | json",
+  "_simulated_error": "unreachable"
+}

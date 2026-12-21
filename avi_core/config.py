@@ -1,7 +1,7 @@
 """Typed runtime configuration.
 
-Values come from environment variables prefixed ``AVI_`` or from a local ``.env``
-file. Device credentials are held as ``SecretStr`` and are only ever handed to the
+Values come from environment variables prefixed ``AVI_`` or from a ``.env`` file in
+the repository root or the working directory. Device credentials are held as ``SecretStr`` and are only ever handed to the
 Collector; nothing in this module passes them to a model.
 """
 
@@ -21,7 +21,8 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="AVI_",
-        env_file=".env",
+        # The repository's .env first, then one in the working directory, which wins.
+        env_file=(PROJECT_ROOT / ".env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -33,7 +34,11 @@ class Settings(BaseSettings):
     fixtures_dir: Path = Path("fixtures/eos/synthetic")
 
     collector_backend: Literal["pyats", "fixture"] = "pyats"
+    # Applied separately to connecting and to running the command, per device.
     collector_timeout_s: int = Field(default=15, ge=1, le=120)
+    max_devices_per_run: int = Field(default=8, ge=1, le=64)
+    # Older than this is "stale". Age is computed when evidence is read.
+    max_age_s: int = Field(default=300, ge=1)
     device_username: str | None = None
     device_password: SecretStr | None = None
 

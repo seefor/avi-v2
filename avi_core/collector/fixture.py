@@ -14,7 +14,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from pydantic import ValidationError
 
@@ -90,6 +90,8 @@ class FixtureCollector:
             raise self._error(call, "parse", f"fixture file is not valid JSON: {exc.msg}") from exc
         if not isinstance(doc, dict):
             raise self._error(call, "parse", "fixture root must be a JSON object")
+        if "_simulated_error" in doc:
+            raise self._simulated(call, doc)
         output, collected_at = doc.get("output"), doc.get("_collected_at")
         if not isinstance(output, dict) or not isinstance(collected_at, str) or not collected_at:
             raise self._error(call, "parse", "fixture needs an 'output' object and a '_collected_at' string")
@@ -100,6 +102,15 @@ class FixtureCollector:
             collected_at=collected_at,
             command=command if isinstance(command, str) else None,
         )
+
+    def _simulated(self, call: AuthorizedToolCall, doc: dict[str, Any]) -> CollectionError:
+        """A hand-written failure, for offline practice. Only synthetic fixtures may contain one."""
+        kind = doc["_simulated_error"]
+        if doc.get("_provenance") != "synthetic" or kind not in get_args(CollectionErrorKind):
+            return self._error(call, "parse", "'_simulated_error' needs synthetic provenance and a known error kind")
+        error = self._error(call, kind, f"simulated {kind} (fixture)")
+        error.source = "fixture:synthetic"
+        return error
 
     @staticmethod
     def _error(call: AuthorizedToolCall, kind: CollectionErrorKind, message: str) -> CollectionError:

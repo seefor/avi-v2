@@ -7,6 +7,8 @@ front end (Ep07 MCP) assemble the same application.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from avi_core.collector.base import Collector
 from avi_core.collector.fixture import FixtureCollector
 from avi_core.config import Settings
@@ -15,6 +17,7 @@ from avi_core.inventory import Inventory, load_inventory
 from avi_core.orchestration.models.base import ModelProvider
 from avi_core.orchestration.models.ollama import OllamaProvider
 from avi_core.orchestration.planner import Planner
+from avi_core.orchestration.snapshot import SnapshotWorkflow
 from avi_core.orchestration.workflow import ObserveWorkflow
 from avi_core.security.policy import ReadOnlyPolicy
 from avi_core.security.redaction import Redactor
@@ -92,4 +95,20 @@ def build_workflow(
         store=store,
         planner=planner,
         redactor=build_redactor(settings),
+    )
+
+
+def build_snapshot_workflow(
+    settings: Settings, store: EvidenceStore, progress: Callable[[str], None] = lambda _: None
+) -> SnapshotWorkflow:
+    """Assemble multi-device collection. No model provider is created or needed."""
+    inventory = build_inventory(settings)
+    return SnapshotWorkflow(
+        ReadOnlyPolicy(inventory),
+        build_collector(settings, inventory),
+        store,
+        max_devices=settings.max_devices_per_run,
+        max_age_s=settings.max_age_s,
+        redactor=build_redactor(settings),
+        progress=progress,
     )

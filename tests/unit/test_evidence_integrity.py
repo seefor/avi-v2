@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from avi_core.collector.eos import decode_json
 from avi_core.contracts.observation import CollectedData, CollectionError, evidence_kind
 from avi_core.contracts.tools import ToolName
 from avi_core.evidence.integrity import (
@@ -320,3 +321,9 @@ def test_non_json_values_are_refused_at_write(store, collector):
 ])
 def test_only_listed_sources_get_a_kind(source, kind):
     assert evidence_kind(source) == kind
+
+
+def test_non_standard_json_constants_from_a_device_are_refused():
+    with pytest.raises(CollectionError) as err:
+        decode_json("leaf1", ToolName.BGP_SUMMARY, '{"x": NaN}')
+    assert err.value.kind == "parse"
