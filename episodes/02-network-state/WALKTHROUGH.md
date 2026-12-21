@@ -23,7 +23,7 @@ git checkout episode-02-network-state      # replace with ep02 once it's release
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
 cp .env.example .env
-pytest                                     # 380 passed, 10 skipped
+pytest                                     # 382 passed, 11 skipped
 ```
 
 No lab and no model are needed. Every demo below is **[offline]**: say "this is recorded data" on camera.
@@ -56,7 +56,7 @@ No lab and no model are needed. Every demo below is **[offline]**: say "this is 
 
 ```text
 $ avi snapshot --tool bgp_summary --all --as-of 2026-12-06T00:01:00+00:00
-run:      run-5a4e83ed6f43
+run:      run-7444b66dd333
 status:   complete
 tool:     bgp_summary
 coverage: 4 of 4 devices answered; 4 usable (valid and at most 300s old)
@@ -65,10 +65,10 @@ evidence: simulated
           ⚠ recorded fixture data, NOT live device observations
 
   device    outcome            freshness     age         evidence          data
-  leaf1     ok                 fresh         60s         evd-2d45d5e20172  2/2 peers established
-  leaf2     ok                 fresh         60s         evd-8a55a3f21a9f  2/2 peers established
-  spine1    ok                 fresh         60s         evd-c2714624f943  2/2 peers established
-  spine2    ok                 fresh         60s         evd-4c8fc21e496d  2/2 peers established
+  leaf1     ok                 fresh         60s         evd-ebee88ac1616  2/2 peers established
+  leaf2     ok                 fresh         60s         evd-493f11dd63a3  2/2 peers established
+  spine1    ok                 fresh         60s         evd-6253e21f7586  2/2 peers established
+  spine2    ok                 fresh         60s         evd-7a9d63324315  2/2 peers established
 
 BGP peers established: 8/8 on 4 of 4 devices
 $ echo $?
@@ -84,7 +84,7 @@ $ echo $?
 ```text
 $ export AVI_FIXTURES_DIR=fixtures/eos/scenarios/ep02-mixed
 $ avi snapshot --tool bgp_summary --all --as-of 2026-12-06T00:10:00+00:00
-run:      run-2201c581c3b6
+run:      run-c666af632e5f
 status:   partial
 tool:     bgp_summary
 coverage: 2 of 4 devices answered; 1 usable (valid and at most 300s old)
@@ -93,12 +93,12 @@ evidence: simulated
           ⚠ recorded fixture data, NOT live device observations
 
   device    outcome            freshness     age         evidence          data
-  leaf1     ok                 fresh         30s         evd-ebb1292ead5b  2/2 peers established
-  leaf2     unreachable        -             -           evd-17f212d77518  simulated unreachable (fixture)
-            last known, NOT from this run: evd-8a55a3f21a9f, stale, 600s old
-  spine1    malformed          -             -           evd-e1664d283330  unexpected EOS output shape: TypeError: vrfs.default.peers is str, expected an object
-            last known, NOT from this run: evd-c2714624f943, stale, 600s old
-  spine2    ok                 stale         600s        evd-f9c8246def7f  2/2 peers established
+  leaf1     ok                 fresh         30s         evd-f479d81c36c5  2/2 peers established
+  leaf2     unreachable        -             -           evd-9b9cd71286e0  simulated unreachable (fixture)
+            last known, NOT from this run: evd-493f11dd63a3, stale, 600s old
+  spine1    malformed          -             -           evd-c78101872c09  unexpected EOS output shape: TypeError: vrfs.default.peers is str, expected an object
+            last known, NOT from this run: evd-6253e21f7586, stale, 600s old
+  spine2    ok                 stale         600s        evd-32dbcf616426  2/2 peers established
 
 BGP peers established: 2/2 on 1 of 4 devices
 $ echo $?
@@ -113,7 +113,7 @@ Take it one row at a time. **leaf1** is fine. **spine2** answered, but the answe
 
 ```text
 $ avi snapshot --tool bgp_summary --devices leaf1,leaf9
-run:      run-47efe6700311
+run:      run-bfed92aa1504
 status:   rejected
 result:   nothing was collected: device 'leaf9' is not in the lab inventory
 $ echo $?
@@ -146,13 +146,13 @@ Take the run from demo 1, and change one timestamp behind AVI's back:
 import sqlite3
 db = sqlite3.connect("data/evidence.db")   # your AVI_EVIDENCE_DB
 db.execute("DROP TRIGGER observations_no_update")
-db.execute("UPDATE observations SET collected_at = '2026-12-06T00:00:59+00:00' WHERE run_id = 'run-5a4e83ed6f43' AND device = 'leaf2'")
+db.execute("UPDATE observations SET collected_at = '2026-12-06T00:00:59+00:00' WHERE run_id = 'run-7444b66dd333' AND device = 'leaf2'")
 db.commit()
 ```
 
 ```text
-$ avi show-snapshot run-5a4e83ed6f43 --as-of 2026-12-06T00:01:00+00:00
-run:      run-5a4e83ed6f43
+$ avi show-snapshot run-7444b66dd333 --as-of 2026-12-06T00:01:00+00:00
+run:      run-7444b66dd333
 status:   invalid
 tool:     bgp_summary
 coverage: 3 of 4 devices answered; 0 usable (valid and at most 300s old)
@@ -161,10 +161,10 @@ evidence: simulated
           ⚠ recorded fixture data, NOT live device observations
 
   device    outcome            freshness     age         evidence          data
-  leaf1     ok                 fresh         60s         evd-2d45d5e20172  2/2 peers established
-  leaf2     integrity_invalid  -             -           -                 evd-8a55a3f21a9f: metadata doesn't match the sealed record: collected_at
-  spine1    ok                 fresh         60s         evd-c2714624f943  2/2 peers established
-  spine2    ok                 fresh         60s         evd-4c8fc21e496d  2/2 peers established
+  leaf1     ok                 fresh         60s         evd-ebee88ac1616  2/2 peers established
+  leaf2     integrity_invalid  -             -           -                 evd-493f11dd63a3: metadata doesn't match the sealed record: collected_at
+  spine1    ok                 fresh         60s         evd-6253e21f7586  2/2 peers established
+  spine2    ok                 fresh         60s         evd-7a9d63324315  2/2 peers established
 
 Totals withheld: this run's evidence can't be trusted.
 $ echo $?

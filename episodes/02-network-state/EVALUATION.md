@@ -15,7 +15,7 @@ Test files: `SNAP` = `tests/integration/test_snapshot.py`, `INT` = `tests/unit/t
 | 3 | An unauthorized request collects nothing | Tested | SNAP: `test_any_denied_device_means_zero_collection` |
 | 4 | Healthy, unreachable, malformed, stale, and integrity-invalid evidence are distinguished | Tested | SNAP: `test_mixed_scenario_distinguishes_every_outcome`, `test_edited_metadata_invalidates_and_names_the_device` |
 | 5 | A partial result is never shown as complete success | Tested | SNAP: partial, failed, interrupted, and CLI exit-code tests |
-| 6 | Request bounds and timeouts are enforced | Tested with a fake device library | HARD: settings reach the CLI and collector. SNAP: `test_device_limit_is_enforced_before_anything_runs`, `test_timeout_reaches_the_device_library_and_later_devices_still_run`. Real elapsed time is **not** verified. |
+| 6 | Request bounds and timeouts are enforced | Tested with a fake device library; **live timing open** | HARD: settings reach the CLI and collector. SNAP: `test_device_limit_is_enforced_before_anything_runs`, `test_timeout_reaches_the_device_library_and_later_devices_still_run`. Real elapsed time is **not** verified. |
 | 7 | Changes to protected metadata are detected | Tested | INT: every column in the tables, every provenance field, one at a time |
 | 8 | A missing observation can't produce a complete snapshot | Tested | SNAP: deleted observation, scope, manifest, and observation plus manifest |
 | 9 | Legacy records are readable but never verified | Tested against a database written by the released `ep01` code | INT: `test_ep01_*` |
@@ -28,7 +28,7 @@ Test files: `SNAP` = `tests/integration/test_snapshot.py`, `INT` = `tests/unit/t
 
 Controls were also checked by removing them one at a time in a scratch copy (45 removals): each makes at least one test fail.
 
-An independent review on 2026-12-21 found nine defects, including one device's odd data aborting the whole run, and a corrupt byte not being reported as an integrity failure. All are fixed, with regressions in `test_snapshot_hardening.py`.
+An independent review on 2026-12-21 found nine defects, including one device's odd data aborting the whole run, and a corrupt byte not being reported as an integrity failure. All are fixed, with regressions in `test_snapshot_hardening.py`. A tenth was found while preparing the live gate: Unicon wraps a command timeout in `SubCommandFailure`, which AVI reported as `unexpected` instead of `timeout` (`test_wrapped_command_timeout_is_a_timeout`).
 
 ## Reproduce offline
 
@@ -38,33 +38,36 @@ git checkout episode-02-network-state      # until an ep02 tag exists
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
 cp .env.example .env
-pytest                                     # expected: 380 passed, 10 skipped
+pytest                                     # expected: 382 passed, 11 skipped
 ```
 
 Then follow the demos in [WALKTHROUGH.md](WALKTHROUGH.md).
 
 ## Live-lab gate
 
-**Status: open.** Needs a host with the cEOS lab running ([QUICKSTART.md](../../docs/QUICKSTART.md), level 3). Until every step has dated output, Episode 02 isn't released.
+**Status: open.** Until it passes and the record is committed, nothing multi-device is Verified and Episode 02 isn't released.
+
+On the lab host, with the lab up ([QUICKSTART.md](../../docs/QUICKSTART.md), level 3) and `.env` set to `AVI_COLLECTOR_BACKEND=pyats`:
 
 ```bash
-AVI_LAB=1 pytest -m lab -v -s              # includes tests/lab/test_live_snapshot.py
-avi snapshot --tool bgp_summary --all
-avi snapshot --tool device_facts --all
-docker pause clab-avi-leaf2                # one device stops answering
-time avi snapshot --tool bgp_summary --all
-docker unpause clab-avi-leaf2
+pip install -e '.[dev,lab]'
+python lab/scripts/ep02_acceptance.py        # add --docker "sudo docker" if you need sudo
 ```
 
-- [ ] Lab tests pass; the elapsed time printed by the ghost-device test is recorded: ______
-- [ ] All four devices: `complete`, `evidence: live`, 8/8 peers, exit 0
-- [ ] `device_facts` for all four: exit 0
-- [ ] One device paused: `partial`, exit 8, the other three present, and leaf2's outcome recorded: ______
-- [ ] Wall-clock time with one device paused, with `AVI_COLLECTOR_TIMEOUT_S=15`: ______
-- [ ] No device reports `invalid_time` (host clock is sane)
-- [ ] Commit SHA, date, and cEOS version recorded
+It takes about 10 minutes. It creates real failures by pausing the lab's own containers, always unpauses them, and never changes device configuration. The record it writes in `.lab/` has the commit, versions, commands, actual output, and elapsed times.
 
-Pausing leaf2 drops its BGP sessions after the hold timer, so the spines may show 1/2 peers. That's correct.
+| Step | What it proves | Criteria |
+|---|---|---|
+| 1. Every device answers | Complete, live, fresh, 8 of 8 peers; `device_facts` too | 2, 4, 13 |
+| 2. One unknown device | Rejected with no observations | 3 |
+| 3. leaf2 silent before connecting, limits of 5 s and 15 s | Partial; the other three stay stored and verified; actual seconds per device | 4, 5, 6 |
+| 4. leaf2 hangs after login, while the command runs | Same, for the command limit; the outcome is `timeout` | 4, 5, 6 |
+| 5. No device answers | Failed, never complete; the whole run stays bounded | 5, 6 |
+| 6. Test suites | Offline and lab tests pass on the lab host | 14 |
+
+After each failure step, the lab has to return to a complete snapshot with 8 of 8 peers.
+
+**The timing bound is two limits plus 30 s per device:** one limit to connect, one for the command, and an allowance for login and Unicon's disconnect wait (10 s by default in unicon 26.11). The allowance is an estimate until this gate runs. If a device exceeds it, that's a finding to look into, not a number to raise.
 
 ## Known limitations
 
