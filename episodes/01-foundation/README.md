@@ -1,7 +1,7 @@
 # Episode 01: Building a Trustworthy AI Network Engineer from Scratch
 
 **NAF alignment:** primary network capability in the **Collector**; the first slice of **Orchestration** (screen → model → grounding → policy → record); **Presentation** (CLI); basic **Observability** (evidence store).
-**Tag:** `ep01`, **not yet created**: waiting on architectural review and the live-lab gate ([LIVE_LAB_ACCEPTANCE.md](../../docs/LIVE_LAB_ACCEPTANCE.md)).
+**Tag:** `ep01` → `eabfe6a`, released 2026-12-08 after the live-lab gate passed ([LIVE_LAB_ACCEPTANCE.md](../../docs/LIVE_LAB_ACCEPTANCE.md)).
 
 ## 1. The operational problem
 
@@ -80,7 +80,7 @@ See [WALKTHROUGH.md](WALKTHROUGH.md). Each demo is labelled **[offline]**, **[re
 | Operator → AVI | Redaction; change-language screen; request delimited as data |
 | Model → application | Strict schema; classification can only refuse or ask; grounding; then policy |
 | Application → device | Catalogued tool → fixed command; inventory device only; timeout |
-| On the device | `avi-ro` + `avi-readonly` allowlist role (**static check only until the lab gate**) |
+| On the device | `avi-ro` + `avi-readonly` allowlist role (verified live 2026-12-08 on cEOS-lab 4.32.0F) |
 | Secrets | `SecretStr`, Collector only, redacted from errors, prompts, and evidence |
 | Evidence | Append-only inside SQLite (`UPDATE`/`DELETE`/`REPLACE` abort), sha256 per payload. **Not** tamper-proof against someone with file access. |
 

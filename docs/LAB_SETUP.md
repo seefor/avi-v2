@@ -7,10 +7,10 @@ The network OS is **Arista cEOS-lab** (architectural decision; don't change it w
 | Item | Status |
 |---|---|
 | Lab deployed | **Verified 2026-12-08** on path A (Apple Silicon M2 Pro, OrbStack 2.2.5 arm64 Debian 13 VM). Paths B and C: not run. |
-| Tested Containerlab version | **0.75.0** (passed). 0.83.0 is the latest release but hasn't been tested. |
+| Tested Containerlab version | **0.75.0** (passed). 0.83.0 was the latest release when checked on 2026-12-08; it hasn't been tested. |
 | Tested cEOS version | **cEOS-lab 4.32.0F** (`cEOS64-lab-4.32.0F.tar.xz`, x86-64 under Rosetta) |
 | Official ARM64 cEOS-lab image | **Unverified.** No arista.com page found that confirms one (see below) |
-| Python + pyATS/Unicon | Offline: macOS arm64, Python 3.11–3.14 (pyats/unicon 26.10). Live: Debian 13 arm64 VM, Python 3.13.5, pyats/unicon 26.11 |
+| Python + pyATS/Unicon | Offline: macOS arm64, Python 3.11–3.14 (pyats/unicon 26.10); x86-64 Linux, Python 3.11–3.13 (CI, 2026-12-08). Live: Debian 13 arm64 VM, Python 3.13.5, pyats/unicon 26.11 |
 
 Update this table and the header of `lab/containerlab/avi.clab.yml` with the exact versions that pass [LIVE_LAB_ACCEPTANCE.md](LIVE_LAB_ACCEPTANCE.md).
 
@@ -93,7 +93,7 @@ No official per-node figure from Arista exists. Everything below is labelled **m
 
 **Estimates (not measured):** native x86-64 Linux without Rosetta probably needs less RAM per node. Ollama runs on top: `llama3.2:3b` ≈ 2 GB on disk, `qwen2.5:14b` ≈ 9 GB. On the tested 32 GB Mac, the lab and `qwen2.5:14b` weren't run at the same time; tear the lab down first.
 
-**Untested (no compatibility claimed):** x86-64 Linux (path B), a remote host (path C), Containerlab versions other than 0.75.0 (including the current 0.83.0), cEOS versions other than 4.32.0F (including native `cEOSarm` images), VMs smaller than 16 GB, Docker Desktop's VM, Lima, Colima, and UTM.
+**Untested for the live lab (no compatibility claimed):** x86-64 Linux (path B), a remote host (path C), Containerlab versions other than 0.75.0 (including the current 0.83.0), cEOS versions other than 4.32.0F (including native `cEOSarm` images), VMs smaller than 16 GB, Docker Desktop's VM, Lima, Colima, and UTM.
 
 ## Device SSH host keys
 

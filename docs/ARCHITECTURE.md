@@ -105,7 +105,7 @@ Modules appear in the episode that needs them. Rows marked *planned* **do not ex
 |---|---|
 | Unique identifiers | `run-*`, `aud-*`, `evd-*` (UUID-derived); primary keys; reuse of an ID or rowid is refused |
 | Request/run correlation | Every record carries `run_id`; the run row holds the (redacted) request |
-| Timestamps | `started_at`, `recorded_at` on everything; `collected_at` on observations (the device's time of collection, never invented) |
+| Timestamps | `started_at`, `recorded_at` on everything; `collected_at` on observations (live: the AVI host's clock when the device's output arrived; fixtures: the time stored in the file) |
 | Requested tool and target, authorization decision | `policy_decision` audit event (`requested_tool`, `requested_device`, `allowed`, `reason`) |
 | Collection status and error information | `observations.status` (`ok` / `error`), `error_kind`, redacted message |
 | Terminal outcome | Exactly one `outcome` audit event per run, last, with `status` and `decided_by` (including `unexpected_error` runs) |

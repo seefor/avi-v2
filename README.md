@@ -28,7 +28,7 @@ git clone https://github.com/seefor/avi-v2.git && cd avi-v2
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
 cp .env.example .env            # defaults to the offline fixture backend
-pytest                          # 226 offline tests
+pytest                          # offline tests; lab and model tests skip
 avi observe --device leaf1 --tool bgp_summary
 ```
 

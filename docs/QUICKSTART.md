@@ -1,6 +1,6 @@
 # Quick Start
 
-Three levels. Each one works without the next.
+Three levels. Each one works without the next. Run every `avi` command from the repository root: that's where AVI looks for `.env`.
 
 | Level | Needs | You get |
 |---|---|---|
@@ -22,7 +22,7 @@ cp .env.example .env           # AVI_COLLECTOR_BACKEND=fixture
 pytest
 ```
 
-Expected: `226 passed, 8 skipped`. The skipped tests need the lab or a model.
+Expected at tag `ep01`: `238 passed, 8 skipped`. The skipped tests need the lab or a model.
 
 ```bash
 avi tools

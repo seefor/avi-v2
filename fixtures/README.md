@@ -7,7 +7,7 @@ Recorded device output for offline tests and demos. Two categories, kept separat
 | `eos/synthetic/` | `synthetic` | Controlled baselines, edge cases, and failure testing | Hand-written from the documented EOS JSON shape and this lab's addressing |
 | `eos/captured/` | `captured` | Prove the parsers handle **real** cEOS output | `lab/scripts/capture_fixtures.py` against the live lab, sanitized |
 
-**Current state:** `eos/captured/` is empty. No live output has been captured yet (see [docs/LIVE_LAB_ACCEPTANCE.md](../docs/LIVE_LAB_ACCEPTANCE.md)). Until it isn't, parser correctness is proven only against synthetic data.
+**Current state:** `eos/captured/` holds 8 sanitized responses (4 devices × 2 tools) captured from cEOS-lab 4.32.0F on 2026-12-08 (see [docs/LIVE_LAB_ACCEPTANCE.md](../docs/LIVE_LAB_ACCEPTANCE.md)). Parsers are tested against both sets.
 
 ## Required fields
 

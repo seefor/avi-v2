@@ -9,20 +9,20 @@ Full audit with file and line evidence: [audit/PHASE0_AUDIT.md](audit/PHASE0_AUD
 | 0 | Repository audit and migration proposal | COMPLETE |
 | 1 | Architecture, NAF alignment, threat model, roadmap, AGENTS.md | COMPLETE |
 | 2 | Episode 01 implementation (offline + model) | COMPLETE |
-| 2-fix | Review corrections: request classification, evidence semantics, expanded evals, portability, CI, lab acceptance checklist | COMPLETE (pending architectural review) |
-| 2-lab | Episode 01 live-lab gate ([LIVE_LAB_ACCEPTANCE.md](LIVE_LAB_ACCEPTANCE.md)) | **NOT STARTED**: needs a Linux lab host (see [LAB_SETUP.md](LAB_SETUP.md)) and a cEOS image |
-| 3 | Validation and review | COMPLETE for offline + model; lab items pending |
-| — | Tag `ep01`, merge, push | **ON HOLD** until architectural review and live-lab validation |
+| 2-fix | Review corrections: request classification, evidence semantics, expanded evals, portability, CI, lab acceptance checklist | COMPLETE |
+| 2-lab | Episode 01 live-lab gate ([LIVE_LAB_ACCEPTANCE.md](LIVE_LAB_ACCEPTANCE.md)) | COMPLETE, 2026-12-08, one platform |
+| 3 | Validation and review | COMPLETE |
+| — | Tag `ep01`, merge, push | COMPLETE, 2026-12-08 (PR #3, `eabfe6a`) |
 
 ## Preservation
 
 | Ref | Points at | Where |
 |---|---|---|
-| `legacy/15-episode-roadmap` (branch) | `588c791` | local only |
-| `pre-naf-refactor` (annotated tag) | `588c791` | local only |
-| `refactor/naf-alignment` (branch) | working branch | local only |
+| `legacy/15-episode-roadmap` (branch) | `588c791` | GitHub |
+| `pre-naf-refactor` (annotated tag) | `588c791` | GitHub |
+| `refactor/naf-alignment` (branch) | `73c4500`, merged by PR #3 | GitHub |
 
-Nothing has been pushed. Merging and pushing need explicit authorization.
+Merging, tagging, and releasing need explicit authorization.
 
 ## Decisions
 
@@ -71,8 +71,8 @@ All approved in architectural review, 2026-12-06.
 | Evidence store (append-only semantics, outcome, failure handling) | ✅ | ✅ | ✅ live runs incl. unreachable and wrong-password, 2026-12-08 | Hash chain / HMAC / WORM: future |
 | CLI | ✅ | ✅ | ✅ manual runs, fixture backend + real model | |
 | Containerlab topology + configs + `avi-readonly` role | ✅ | ✅ static (`test_lab_configs.py`, models observed EOS matching) | ✅ Containerlab 0.75.0 + cEOS 4.32.0F, OrbStack arm64 VM, 2026-12-08; device denies config | x86 Linux / remote host: not run |
-| Install, Python 3.11 / 3.12 (+lab extra) / 3.13 / 3.14 | ✅ | ✅ | ✅ macOS arm64, clean installs, 2026-12-06; Linux arm64 (Debian 13, Py 3.13.5, lab extra), 2026-12-08 | Linux x86: CI (not yet run) |
-| GitHub Actions CI | ✅ written | YAML parses | ❌ **never run** (branch not pushed); `actionlint` not run | Runs on first push |
+| Install, Python 3.11 / 3.12 (+lab extra) / 3.13 / 3.14 | ✅ | ✅ | ✅ macOS arm64, clean installs, 2026-12-06; Linux arm64 (Debian 13, Py 3.13.5, lab extra), 2026-12-08 | Linux x86-64: CI passed 2026-12-08 |
+| GitHub Actions CI | ✅ | — | ✅ passed on PR #3, `main`, and `ep01`, 2026-12-08 | |
 
 ## Live-lab gate (to unblock Ep01)
 
@@ -104,11 +104,10 @@ Possible future evidence enhancements (deliberately **not** in Ep01): hash chain
 
 ## Open risks
 
-- **cEOS on Apple Silicon** (unverified). If no usable arm64 image exists, Mac viewers need an x86 Linux host or VM.
 - **Infrahub resource footprint** alongside cEOS and Ollama (Ep03), not yet measured.
 - **ARM64 cEOS-lab is officially unconfirmed.** Apple Silicon users run the x86-64 image under Rosetta inside an arm64 Linux VM (documented by Containerlab as working, with a performance penalty), or use an x86 or remote Linux host. See [LAB_SETUP.md](LAB_SETUP.md).
-- **Device-side role behaviour** is verified only statically until step 7 of the acceptance checklist.
+- **Device-side role behaviour** is verified on one EOS version only.
 
 ## Next session: hand-off
 
-Start with the live-lab gate above. If the gate passes with fixture changes, update `tests/unit/test_normalize_eos.py` expectations from the captured output, never the other way round. Then begin Ep02 (evidence contract, multi-device collection, partial failures) per [SERIES_ROADMAP.md](SERIES_ROADMAP.md).
+The live-lab gate passed. Next is Ep02 (evidence contract, multi-device collection, partial failures) per [SERIES_ROADMAP.md](SERIES_ROADMAP.md).
