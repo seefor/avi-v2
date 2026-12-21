@@ -31,6 +31,7 @@ class _Fixture:
     output: dict[str, Any]
     provenance: str
     collected_at: str
+    command: str | None
 
 
 class FixtureCollector:
@@ -52,15 +53,21 @@ class FixtureCollector:
             kind = self._failures[call.device]
             raise CollectionError(kind, call.device, call.tool.value, f"simulated {kind} (fixture)")
         fixture = self._load(call)
-        data = normalize(call.device, call.tool, fixture.output)
+        source = f"fixture:{fixture.provenance}"
+        try:
+            data = normalize(call.device, call.tool, fixture.output)
+        except CollectionError as exc:
+            exc.source = source
+            raise
         try:
             return CollectedData(
                 device=call.device,
                 tool=call.tool,
-                source=f"fixture:{fixture.provenance}",
+                source=source,
                 collected_at=fixture.collected_at,
                 data=data,
                 raw=fixture.output,
+                command=fixture.command,
             )
         except ValidationError as exc:
             raise self._error(call, "parse", f"invalid fixture metadata: {exc.errors()[0]['msg']}") from exc
@@ -86,7 +93,13 @@ class FixtureCollector:
         output, collected_at = doc.get("output"), doc.get("_collected_at")
         if not isinstance(output, dict) or not isinstance(collected_at, str) or not collected_at:
             raise self._error(call, "parse", "fixture needs an 'output' object and a '_collected_at' string")
-        return _Fixture(output=output, provenance=str(doc.get("_provenance", "unknown")), collected_at=collected_at)
+        command = doc.get("_command")
+        return _Fixture(
+            output=output,
+            provenance=str(doc.get("_provenance", "unknown")),
+            collected_at=collected_at,
+            command=command if isinstance(command, str) else None,
+        )
 
     @staticmethod
     def _error(call: AuthorizedToolCall, kind: CollectionErrorKind, message: str) -> CollectionError:

@@ -14,8 +14,11 @@ What "append-only" means here, precisely (verified by tests/unit/test_evidence.p
   the ``INSERT OR REPLACE`` paths (REPLACE otherwise deletes the old row
   without firing DELETE triggers). ``ON CONFLICT DO UPDATE`` hits the UPDATE
   trigger.
-* Detected on read: each payload's sha256 is re-checked, so corruption or a
-  payload edited without fixing the hash raises ``IntegrityError``.
+* Detected on read: each record's hash covers its payload **and** its columns
+  (``avi_core.evidence.integrity``), so corruption or an edit that doesn't also
+  recompute the hash raises ``IntegrityError``. Episode 01 records are the
+  exception: their hash covers the payload only, and reads say so.
+* The ``runs`` row (start time, mode, request) isn't hashed.
 * **Not** prevented: anyone who can write the file can ``DROP TRIGGER``,
   ``DROP TABLE``, recompute hashes, or delete the file. This is evidence for
   operators, not tamper-proof storage. Hash chains, keyed hashes, and external
@@ -29,8 +32,6 @@ not recorded, instead of carrying on as if it had been.
 from __future__ import annotations
 
 import contextlib
-import hashlib
-import json
 import sqlite3
 import uuid
 from datetime import UTC, datetime
@@ -38,7 +39,20 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Literal
 
-from avi_core.contracts.observation import CollectedData, CollectionError
+from avi_core import __version__
+from avi_core.contracts.observation import CollectedData, CollectionError, EvidenceKind, evidence_kind
+from avi_core.evidence.integrity import (
+    AUDIT_SCHEMA,
+    OBSERVATION_SCHEMA,
+    IntegrityError,
+    RejectedObservation,
+    VerifiedObservation,
+    open_observation,
+    open_record,
+    restore_data,
+    seal,
+    verified_observation,
+)
 from avi_core.security.redaction import Redactor
 
 AuditKind = Literal[
@@ -58,8 +72,12 @@ _SELECT_OBSERVATIONS = (
     "SELECT evidence_id, run_id, device, tool, status, source, collected_at, recorded_at, "
     "error_kind, payload_json, payload_sha256 FROM observations"
 )
+_SELECT_LAST_KNOWN = _SELECT_OBSERVATIONS + (  # noqa: S608 - joins two constants  # nosec B608
+    " WHERE device = ? AND tool = ? AND status = 'ok' "
+    "AND rowid < (SELECT rowid FROM observations WHERE evidence_id = ?) ORDER BY rowid DESC"
+)
 _SELECT_AUDIT = (
-    "SELECT event_id, kind, recorded_at, payload_json, payload_sha256 "
+    "SELECT event_id, run_id, kind, recorded_at, payload_json, payload_sha256 "
     "FROM audit_events WHERE run_id = ? ORDER BY rowid"
 )
 
@@ -100,10 +118,6 @@ CREATE INDEX IF NOT EXISTS idx_audit_events_run ON audit_events(run_id);
 _APPEND_ONLY_TABLES = {"runs": "run_id", "observations": "evidence_id", "audit_events": "event_id"}
 
 
-class IntegrityError(Exception):
-    """A stored payload no longer matches its recorded hash."""
-
-
 class EvidenceWriteError(Exception):
     """Evidence could not be persisted. Callers must stop and say so."""
 
@@ -112,23 +126,29 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _canonical(payload: dict[str, Any]) -> tuple[str, str]:
-    text = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
-    return text, hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def _verified_payload(row: sqlite3.Row, record_id: str) -> dict[str, Any]:
-    text, digest = row["payload_json"], row["payload_sha256"]
-    if hashlib.sha256(text.encode("utf-8")).hexdigest() != digest:
-        raise IntegrityError(f"payload hash mismatch for {record_id}")
-    return json.loads(text)
+def _split(row: sqlite3.Row) -> tuple[dict[str, Any], str, str]:
+    """Separate a row's columns from its sealed text and hash."""
+    # sqlite3.Row iterates over values, so .keys() is required here.
+    columns = {key: row[key] for key in row.keys() if not key.startswith("payload")}  # noqa: SIM118
+    return columns, row["payload_json"], row["payload_sha256"]
 
 
 def _observation_record(row: sqlite3.Row) -> dict[str, Any]:
-    # sqlite3.Row iterates over values, so .keys() is required here.
-    record = {key: row[key] for key in row.keys() if not key.startswith("payload")}  # noqa: SIM118
-    record["payload"] = _verified_payload(row, row["evidence_id"])
-    return record
+    columns, text, digest = _split(row)
+    try:
+        record = open_observation(columns, text, digest)
+    except IntegrityError as exc:
+        raise IntegrityError(f"{columns['evidence_id']}: {exc}") from exc
+    return {**columns, **record.provenance, "integrity": record.coverage, "payload": record.payload}
+
+
+def _audit_record(row: sqlite3.Row) -> dict[str, Any]:
+    columns, text, digest = _split(row)
+    try:
+        record = open_record(AUDIT_SCHEMA, columns, text, digest)
+    except IntegrityError as exc:
+        raise IntegrityError(f"{columns['event_id']}: {exc}") from exc
+    return {**columns, "integrity": record.coverage, "payload": record.payload}
 
 
 class EvidenceStore:
@@ -194,12 +214,15 @@ class EvidenceStore:
         )
         return run_id
 
-    def record_observation(self, run_id: str, collected: CollectedData) -> str:
+    def record_observation(self, run_id: str, collected: CollectedData, attempted_at: datetime | None = None) -> str:
         """Persist a successful collection and return its evidence id."""
-        payload = {
-            "data": collected.data.model_dump(mode="json"),
-            "raw": collected.raw,
-        }
+        payload = self._redactor.data({"data": collected.data.model_dump(mode="json"), "raw": collected.raw})
+        # Identity isn't secret, and a password that happens to equal it must not break the record.
+        payload["data"]["device"] = collected.device
+        try:
+            restore_data(collected.tool.value, payload["data"])
+        except (TypeError, ValueError) as exc:
+            raise EvidenceWriteError("evidence not persisted: redaction changed a typed field") from exc
         return self._insert_observation(
             run_id=run_id,
             device=collected.device,
@@ -208,30 +231,38 @@ class EvidenceStore:
             source=collected.source,
             collected_at=collected.collected_at.isoformat(),
             error_kind=None,
+            command=collected.command,
+            attempted_at=attempted_at,
             payload=payload,
         )
 
-    def record_collection_error(self, run_id: str, error: CollectionError, source: str) -> str:
+    def record_collection_error(
+        self, run_id: str, error: CollectionError, source: str, attempted_at: datetime | None = None
+    ) -> str:
         """Persist a failed collection. Failure is evidence too."""
         return self._insert_observation(
             run_id=run_id,
             device=error.device,
             tool=error.tool,
             status="error",
-            source=source,
+            source=error.source or source,
             collected_at=None,
             error_kind=error.kind,
-            payload={"message": error.message},
+            command=None,
+            attempted_at=attempted_at,
+            payload=self._redactor.data({"message": error.message}),
         )
 
     def record_audit(self, run_id: str, kind: AuditKind, payload: dict[str, Any]) -> str:
         """Persist an audit event (model proposal, policy decision, or error)."""
         event_id = f"aud-{uuid.uuid4().hex[:12]}"
-        text, digest = _canonical(self._redactor.data(payload))
+        recorded_at = _now()
+        columns = {"event_id": event_id, "run_id": run_id, "kind": kind, "recorded_at": recorded_at}
+        text, digest = self._seal(AUDIT_SCHEMA, columns, self._redactor.data(payload))
         self._write(
             "INSERT INTO audit_events (event_id, run_id, kind, recorded_at, payload_json, payload_sha256) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            (event_id, run_id, kind, _now(), text, digest),
+            (event_id, run_id, kind, recorded_at, text, digest),
         )
         return event_id
 
@@ -248,22 +279,56 @@ class EvidenceStore:
         run = self._conn.execute(_SELECT_RUN, (run_id,)).fetchone()
         if run is None:
             raise KeyError(run_id)
-        audit = [
-            {
-                "event_id": row["event_id"],
-                "kind": row["kind"],
-                "recorded_at": row["recorded_at"],
-                "payload": _verified_payload(row, row["event_id"]),
-            }
-            for row in self._conn.execute(_SELECT_AUDIT, (run_id,))
-        ]
+        audit = [_audit_record(row) for row in self._conn.execute(_SELECT_AUDIT, (run_id,))]
         observations = [
             _observation_record(row)
             for row in self._conn.execute(_SELECT_OBSERVATIONS + " WHERE run_id = ? ORDER BY rowid", (run_id,))
         ]
         return {"run": dict(run), "audit": audit, "observations": observations}
 
-    def _insert_observation(  # noqa: PLR0913 - keyword-only, private; row shape changes in Ep02
+    def verified_observations(self, run_id: str) -> list[VerifiedObservation | RejectedObservation]:
+        """Every observation of a run, each either fully verified or explicitly rejected with a reason."""
+        rows = self._conn.execute(_SELECT_OBSERVATIONS + " WHERE run_id = ? ORDER BY rowid", (run_id,))
+        return [self._verify(row) for row in rows]
+
+    def manifest(self, run_id: str) -> list[dict[str, str]]:
+        """What a run recorded: each evidence ID with its device and record hash."""
+        rows = self._conn.execute(
+            "SELECT evidence_id, device, payload_sha256 FROM observations WHERE run_id = ? ORDER BY rowid", (run_id,)
+        )
+        return [
+            {"evidence_id": row["evidence_id"], "device": row["device"], "sha256": row["payload_sha256"]} for row in rows
+        ]
+
+    def last_known(
+        self, device: str, tool: str, kind: EvidenceKind, before_evidence_id: str
+    ) -> VerifiedObservation | RejectedObservation | None:
+        """The newest successful observation recorded before ``before_evidence_id``, of the same evidence kind.
+
+        Legacy records don't qualify. A damaged record is returned as rejected:
+        silently using an older one instead would hide the damage.
+        """
+        rows = self._conn.execute(_SELECT_LAST_KNOWN, (device, tool, before_evidence_id))
+        for row in rows:
+            columns, text, digest = _split(row)
+            try:
+                if open_observation(columns, text, digest).coverage != "full":
+                    continue
+            except IntegrityError as exc:
+                return RejectedObservation(columns["evidence_id"], str(exc))
+            if evidence_kind(columns["source"]) == kind:
+                return self._verify(row)
+        return None
+
+    @staticmethod
+    def _verify(row: sqlite3.Row) -> VerifiedObservation | RejectedObservation:
+        columns, text, digest = _split(row)
+        try:
+            return verified_observation(columns, text, digest)
+        except IntegrityError as exc:
+            return RejectedObservation(columns["evidence_id"], str(exc))
+
+    def _insert_observation(  # noqa: PLR0913 - keyword-only, private
         self,
         *,
         run_id: str,
@@ -273,22 +338,45 @@ class EvidenceStore:
         source: str,
         collected_at: str | None,
         error_kind: str | None,
+        command: str | None,
+        attempted_at: datetime | None,
         payload: dict[str, Any],
     ) -> str:
-        evidence_id = f"evd-{uuid.uuid4().hex[:12]}"
-        text, digest = _canonical(self._redactor.data(payload))
+        columns = {
+            "evidence_id": f"evd-{uuid.uuid4().hex[:12]}",
+            "run_id": run_id,
+            "device": device,
+            "tool": tool,
+            "status": status,
+            "source": source,
+            "collected_at": collected_at,
+            "recorded_at": _now(),
+            "error_kind": error_kind,
+        }
+        provenance = {
+            "evidence_kind": evidence_kind(source),
+            "command": command,
+            "attempted_at": None if attempted_at is None else attempted_at.isoformat(),
+            "avi_version": __version__,
+        }
+        text, digest = self._seal(OBSERVATION_SCHEMA, {**columns, **provenance}, payload)
         self._write(
             "INSERT INTO observations (evidence_id, run_id, device, tool, status, source, "
             "collected_at, recorded_at, error_kind, payload_json, payload_sha256) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                evidence_id, run_id, device, tool, status, source,
-                collected_at, _now(), error_kind, text, digest,
-            ),
+            "VALUES (:evidence_id, :run_id, :device, :tool, :status, :source, "
+            ":collected_at, :recorded_at, :error_kind, :payload_json, :payload_sha256)",
+            {**columns, "payload_json": text, "payload_sha256": digest},
         )
-        return evidence_id
+        return columns["evidence_id"]
 
-    def _write(self, sql: str, params: tuple[Any, ...]) -> None:
+    @staticmethod
+    def _seal(schema: str, meta: dict[str, Any], payload: dict[str, Any]) -> tuple[str, str]:
+        try:
+            return seal(schema, meta, payload)
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise EvidenceWriteError(f"evidence not persisted: not canonical JSON: {type(exc).__name__}") from exc
+
+    def _write(self, sql: str, params: tuple[Any, ...] | dict[str, Any]) -> None:
         try:
             self._conn.execute(sql, params)
             self._conn.commit()

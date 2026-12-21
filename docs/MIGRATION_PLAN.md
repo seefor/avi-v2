@@ -94,7 +94,8 @@ From the Phase 2 code review ([reviews/pyreview-avi_core-20261206.md](reviews/py
 
 | Item | Target |
 |---|---|
-| Keyed or chained evidence hashes; hash the metadata columns too | Ep02 |
+| Hash the metadata columns too | Done in Ep02 |
+| Keyed or chained evidence hashes | Revisit in Ep08; no benefit while the key would share an account with the database |
 | Reuse the testbed/connection across calls to one device | Ep02 |
 | Move `AuthorizedToolCall` to `security/types.py` | Ep03 |
 | Extract CLI wiring into a bootstrap module | Ep07 |

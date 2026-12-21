@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from avi_core.contracts.observation import CollectedData
+from avi_core.contracts.observation import LIVE_SOURCES, CollectedData
 from avi_core.security.redaction import Redactor
 
 # Colon (00:1c:73:..), hyphen (00-1c-73-..) and Cisco/Arista dotted (001c.7300.0001) forms.
@@ -22,7 +22,6 @@ _MAC = re.compile(
     r"\b(?:[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}|[0-9a-fA-F]{2}(?:-[0-9a-fA-F]{2}){5}"
     r"|[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}\.[0-9a-fA-F]{4})\b"
 )
-LIVE_SOURCES = frozenset({"pyats-unicon"})
 _IDENTIFIER_KEYS = {"serialNumber": "SANITIZED-SERIAL"}
 _MAC_PLACEHOLDER = "00:00:5e:00:53:00"  # RFC 7042 documentation range
 

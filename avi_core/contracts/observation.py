@@ -14,6 +14,23 @@ from avi_core.contracts.bgp import BgpSummary
 from avi_core.contracts.facts import DeviceFacts
 from avi_core.contracts.tools import ToolName
 
+EvidenceKind = Literal["simulated", "captured", "live", "unknown"]
+
+# Allow-list: a source that isn't listed is "unknown" and can never pass as live.
+_KIND_BY_SOURCE: dict[str, EvidenceKind] = {
+    "pyats-unicon": "live",
+    "fixture:captured": "captured",
+    "fixture:synthetic": "simulated",
+    "fixture": "simulated",  # a fixture-backend failure with no recording behind it
+}
+LIVE_SOURCES = frozenset(source for source, kind in _KIND_BY_SOURCE.items() if kind == "live")
+
+
+def evidence_kind(source: str) -> EvidenceKind:
+    """Classify a source as simulated, captured, or live evidence."""
+    return _KIND_BY_SOURCE.get(source, "unknown")
+
+
 CollectionErrorKind = Literal["timeout", "unreachable", "auth", "parse", "no_fixture", "unexpected"]
 
 
@@ -28,6 +45,7 @@ class CollectedData(BaseModel):
     collected_at: AwareDatetime
     data: BgpSummary | DeviceFacts
     raw: dict[str, Any]
+    command: str | None = None
 
     @property
     def is_fixture(self) -> bool:
@@ -36,11 +54,18 @@ class CollectedData(BaseModel):
 
 
 class CollectionError(Exception):
-    """A typed, device-level collection failure. Recorded as evidence, never swallowed."""
+    """A typed, device-level collection failure. Recorded as evidence, never swallowed.
 
-    def __init__(self, kind: CollectionErrorKind, device: str, tool: str, message: str) -> None:
+    ``source`` is set when the backend knows more than its own name, for example
+    which kind of fixture failed.
+    """
+
+    def __init__(
+        self, kind: CollectionErrorKind, device: str, tool: str, message: str, source: str | None = None
+    ) -> None:
         super().__init__(f"{kind} collecting {tool} from {device}: {message}")
         self.kind: CollectionErrorKind = kind
         self.device = device
         self.tool = tool
         self.message = message
+        self.source = source

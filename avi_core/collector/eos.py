@@ -95,6 +95,11 @@ _PARSERS: dict[ToolName, Callable[[str, dict[str, Any]], BgpSummary | DeviceFact
 EOS_AUTHORIZATION_DENIED = "% Authorization denied for command"
 
 
+def _reject_constant(name: str) -> None:
+    """NaN and Infinity aren't JSON, and evidence can't be stored canonically with them."""
+    raise ValueError(f"{name} is not valid JSON")
+
+
 def decode_json(device: str, tool: ToolName, text: str) -> dict[str, Any]:
     """Decode device output as a JSON object, or raise a parse ``CollectionError``.
 
@@ -105,9 +110,9 @@ def decode_json(device: str, tool: ToolName, text: str) -> dict[str, Any]:
     if first_line.startswith(EOS_AUTHORIZATION_DENIED):
         raise CollectionError("auth", device, tool.value, f"device refused the command: {first_line[:120]}")
     try:
-        doc = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise CollectionError("parse", device, tool.value, f"output is not JSON: {exc.msg}") from exc
+        doc = json.loads(text, parse_constant=_reject_constant)
+    except ValueError as exc:
+        raise CollectionError("parse", device, tool.value, f"output is not JSON: {exc}") from exc
     if not isinstance(doc, dict):
         raise CollectionError("parse", device, tool.value, "output is not a JSON object")
     return doc

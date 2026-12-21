@@ -111,6 +111,7 @@ class PyatsCollector:
             collected_at=collected_at,
             data=normalize(call.device, call.tool, doc),
             raw=doc,
+            command=command,
         )
 
     def _execute(self, inventory_device: Device, command: str, call: AuthorizedToolCall) -> str:
